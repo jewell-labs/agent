@@ -4,7 +4,7 @@
       "command": "bun",
       "args": ["mcp/server.ts"],
       "exposure": "direct",
-      "description": "Git handoff, files inside this repo, named local servers, and state checks. No shell."
+      "description": "Git handoff, files inside this repo, named local servers, state checks, and UI preferences. No shell."
     },
     "browser": {
       "command": "agent-browser",

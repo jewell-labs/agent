@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "nodes": {
+    "load": [
+      { "file": "gui/index.html", "symbol": "surface" },
+      { "file": "gui/client.ts", "symbol": "load" },
+      { "file": "gui/server.ts", "symbol": "index.html" }
+    ],
+    "prefs": [
+      { "file": "mcp/server.ts", "symbol": "read_preferences" },
+      { "file": "mcp/preferences.ts", "symbol": "readPreferences" }
+    ],
+    "doc": [{ "file": "gui/preferences.ts", "symbol": "shownItems" }],
+    "catalog": [
+      { "file": "gui/catalog.ts", "symbol": "catalog" },
+      { "file": "mcp/server.ts", "symbol": "read_file" }
+    ],
+    "items": [
+      { "file": "gui/catalog.ts", "symbol": "Heading" },
+      { "file": "gui/catalog.ts", "symbol": "Note" }
+    ],
+    "stream": [
+      { "file": "gui/client.ts", "symbol": "welcomePrompt" },
+      { "file": "gui/providers.ts", "symbol": "welcomePrompt" }
+    ],
+    "decide": [
+      { "file": "gui/surface.ts", "symbol": "composePage" },
+      { "file": "gui/choose.ts", "symbol": "answerChoice" }
+    ],
+    "page": [
+      { "file": "gui/client.ts", "symbol": "renderSpec" },
+      { "file": "gui/catalog.ts", "symbol": "renderSpec" },
+      { "file": "gui/surface.ts", "symbol": "fallbackSpec" }
+    ]
+  }
+}

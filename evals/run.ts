@@ -4,9 +4,11 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { agentSettled, reviewSpawnArgs, textDelta } from "../gui/spawn.js";
 import { redact } from "../mcp/errors.js";
+import { inspectMap, writeCoverage } from "./coverage.js";
 import {
   actualFlow,
   evalDocument,
+  preferencesFlow,
   evalIdFromPath,
   evalTitle,
   injectEvals,
@@ -55,6 +57,18 @@ async function traceEval(id: string): Promise<string> {
   const client = new Client({ name: "eval", version: "1.0.0" });
   await client.connect(transport);
   try {
+    if (id === "generative-chat-ui") {
+      const prefs = (await client.callTool({
+        name: "read_preferences",
+        arguments: {},
+      })) as CallResult;
+      const catalog = (await client.callTool({
+        name: "read_file",
+        arguments: { path: "gui/catalog.ts" },
+      })) as CallResult;
+      if (prefs.isError || catalog.isError) return preferencesFlow("", "");
+      return preferencesFlow(textOf(prefs), textOf(catalog));
+    }
     const skill = (await client.callTool({
       name: "read_skill",
       arguments: { name: "tiny", section: "Catalog" },
@@ -162,19 +176,30 @@ async function writeReadme(items: Proven[]): Promise<void> {
   if (next !== current) await writeFile(path, next, "utf8");
 }
 
-/** Run one eval. A pass is a Pi review of the two flow documents, and the trace must hold. */
+/** Run one eval. A pass is a Pi review of the two flow documents, a trace that holds, and a source map for every diagram node. */
 export async function runEval(id: string): Promise<Verdict> {
   const ids = await listEvalIds();
   if (!ids.includes(id)) return "fail";
-  const flow = await traceEval(id);
   const dir = join(process.cwd(), "var", "evals", id);
   await mkdir(dir, { recursive: true });
-  await writeFile(join(dir, "actual.md"), flow, "utf8");
-  const reviewed = await review(id);
-  const word: Verdict = reviewed.word === "pass" && reviewed.sawDocs && traceHolds(flow) ? "pass" : reviewed.word === "pass" ? "fail" : reviewed.word;
-  await writeFile(join(dir, "result.json"), `${JSON.stringify({ verdict: word })}\n`, "utf8");
-  await writeReadme(await loadProven());
-  return word;
+  let word: Verdict = "fail";
+  try {
+    const mapped = await inspectMap(process.cwd(), id);
+    if (!mapped.ok) {
+      console.error(mapped.reason);
+    } else {
+      const flow = await traceEval(id);
+      await writeFile(join(dir, "actual.md"), flow, "utf8");
+      const reviewed = await review(id);
+      word =
+        reviewed.word === "pass" && reviewed.sawDocs && traceHolds(flow) ? "pass" : reviewed.word === "pass" ? "fail" : reviewed.word;
+    }
+    await writeFile(join(dir, "result.json"), `${JSON.stringify({ verdict: word })}\n`, "utf8");
+    await writeReadme(await loadProven());
+    return word;
+  } finally {
+    await writeCoverage(process.cwd(), await listEvalIds());
+  }
 }
 
 export async function evalResponse(req: Request, url: URL): Promise<Response | null> {
@@ -209,5 +234,9 @@ if (import.meta.main) {
     console.log(`${id} ${word}`);
     if (word !== "pass") failed = true;
   }
+  const report = JSON.parse(await readFile(join(process.cwd(), "var", "evals", "coverage.json"), "utf8")) as {
+    coverage: { tested: number; total: number };
+  };
+  console.log(`coverage ${report.coverage.tested}/${report.coverage.total}`);
   process.exit(failed ? 1 : 0);
 }

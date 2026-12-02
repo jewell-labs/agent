@@ -33,8 +33,27 @@
     }
     #progress p {
       margin: 0.2rem 0 0;
-      color: #667;
+      color: color-mix(in srgb, CanvasText 65%, transparent);
       font-size: 0.85rem;
+    }
+    #surface {
+      padding: 0.75rem 1rem 0;
+    }
+    #surface h2 {
+      margin: 0;
+      font-size: 1.35rem;
+    }
+    #surface p {
+      margin: 0.35rem 0 0;
+    }
+    #surface[data-density="compact"] {
+      padding-top: 0.35rem;
+    }
+    #surface[data-density="compact"] h2 {
+      font-size: 1.05rem;
+    }
+    #surface[data-tone="quiet"] p {
+      color: color-mix(in srgb, CanvasText 72%, transparent);
     }
     #transcript {
       flex: 1;
@@ -106,12 +125,13 @@
 </head>
 <body>
   <div id="progress"></div>
-  <div id="transcript"></div>
+  <section id="surface" aria-label="Page"></section>
+  <div id="transcript" aria-live="polite"></div>
   <form id="chat">
     <input id="message" type="text" autocomplete="off" placeholder="Send a message" disabled />
     <button id="send" type="submit" disabled>Send</button>
   </form>
   <dialog id="providers"></dialog>
-  <script type="module" src="/assets/client.js"></script>
+  <script type="module" src="assets/client.js"></script>
 </body>
 </html>

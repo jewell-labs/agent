@@ -2,7 +2,7 @@
 
 ## Setup agent from scratch
 
-This repository starts as `README.md` and this file. Build the runtime those setup commands expect. Do not add sections to this file. Do not add prose to `README.md`.
+This repository starts as `README.md` and this file. Build the runtime those setup commands expect. Do not add sections to this file. The README explains the project, the public browser page, use cases, setup, and the generated eval list.
 
 ### Result
 
@@ -33,7 +33,7 @@ konsistent.json
 templates/tiny/
 ```
 
-`package.json` is a Bun project, `"type": "module"`, with scripts `mcp` (`bun mcp/server.ts`), `gui` (`bun gui/server.ts`), `tiny` (`bun templates/tiny/server.ts`), and `check` (`konsistent`). Dependencies are `@modelcontextprotocol/sdk`, `unkernel`, and `@vercel/error`. Dev dependencies are `@types/bun` and `konsistent`. `.gitignore` ignores `node_modules/`, `var/`, and `bun.lock` is committed.
+`package.json` is a Bun project, `"type": "module"`, with scripts `mcp` (`bun mcp/server.ts`), `gui` (`bun gui/server.ts`), `pages` (`bun gui/pages.ts`), `tiny` (`bun templates/tiny/server.ts`), and `check` (`konsistent`). Dependencies are `@modelcontextprotocol/sdk`, `unkernel`, and `@vercel/error`. Dev dependencies are `@types/bun` and `konsistent`. `.gitignore` ignores `node_modules/`, `var/`, and `docs/`, and `bun.lock` is committed.
 
 ### Rules the runtime enforces
 
@@ -49,7 +49,7 @@ Local apps are Portless names. An agent starts one with `server_start`, opens it
 
 ### MCP
 
-`.pi/mcp.json` registers server `agent`: command `bun`, args `["mcp/server.ts"]`, exposure `direct`, description `Git handoff, files inside this repo, named local servers, and state checks. No shell.` It also registers server `browser`: command `agent-browser`, args `["mcp", "--tools", "core,react"]`, exposure `direct`.
+`.pi/mcp.json` registers server `agent`: command `bun`, args `["mcp/server.ts"]`, exposure `direct`, description `Git handoff, files inside this repo, named local servers, state checks, and UI preferences. No shell.` It also registers server `browser`: command `agent-browser`, args `["mcp", "--tools", "core,react"]`, exposure `direct`.
 
 `mcp/server.ts` speaks MCP over stdio with `@modelcontextprotocol/sdk` (`McpServer`, `StdioServerTransport`). It logs nothing to stdout. Tools:
 
@@ -58,6 +58,8 @@ Local apps are Portless names. An agent starts one with `server_start`, opens it
 | `list_skills` | none | Server skills under `skills/<name>/SKILL.md` and remote refs in `skills/remote.json`. Each entry is `name`, `source` (`server` or `remote`), and the frontmatter `description`. |
 | `read_skill` | `name`, optional `section`, optional `path` | No `section` and no `path`: description and heading outline, at most 2 KiB, with no section body. `section`: that heading's body. `path`: one file under the skill directory. A remote read fetches `https://raw.githubusercontent.com/<repo>/<ref>/<path>` for a `vercel-labs` repo or `statelyai/skills` declared in `skills/remote.json`. `ref` is `main`. |
 | `read_file` | `path` | Read a text file inside the working directory, at most 256 KiB. |
+| `read_preferences` | none | Read `USER_PREFERENCES.md`. The page keeps the same document in the browser and syncs it. The result is the markdown. |
+| `update_preferences` | `content` | Replace `USER_PREFERENCES.md`. The next page load uses it. `content` is text, at most 8 KiB. It is not a secret store. |
 | `write_file` | `path`, `content` | Create or replace a file inside the working directory, at most 256 KiB. Parent directories may be created inside the working directory. |
 | `edit_file` | `path`, `old`, `new` | Replace one exact occurrence of `old` with `new`. Error if the count is not 1. |
 | `git_status` | none | `git status --short` and the current branch. |
@@ -79,7 +81,7 @@ Local apps are Portless names. An agent starts one with `server_start`, opens it
 
 Git and the guest are started with `Bun.spawn` of a fixed argv, or the unkernel API. There is no shell string.
 
-`.pi/APPEND_SYSTEM.md` states the rules in a few sentences: use the `agent` and `browser` MCP tools, keep paths inside the working directory, take skills from `list_skills` then `read_skill`, treat `.pi/skills` as not a location, start and open local servers only with the server tools, open the https URL with the browser tools, never bind a port or return a localhost address, use `guest_exec` only when the task names a guest, read the `state` skill and run `state_check` before a state change, leave the application's framework in place, treat `stately` as a bug-kind reference, and hand off with `git_commit` after `git_log` and `git_show` of the branch. Remote skills follow `main`. Installed packages stay until a person updates them. A session note names any package behind latest stable.
+`.pi/APPEND_SYSTEM.md` states the rules in a few sentences: use the `agent` and `browser` MCP tools, keep paths inside the working directory, take skills from `list_skills` then `read_skill`, treat `.pi/skills` as not a location, start and open local servers only with the server tools, open the https URL with the browser tools, never bind a port or return a localhost address, use `guest_exec` only when the task names a guest, read the `state` skill and run `state_check` before a state change, leave the application's framework in place, treat `stately` as a bug-kind reference, and hand off with `git_commit` after `git_log` and `git_show` of the branch. Remote skills follow `main`. Installed packages stay until a person updates them. A session note names any package behind latest stable. UI preferences are `read_preferences` and `update_preferences`, and that document is not a secret store.
 
 `skills/servers/SKILL.md` frontmatter `name: servers` and a description that says to use it when starting, opening, or listing local apps. The body says to use `servers_list`, `server_url`, and `server_start`, listen on `PORT` and `HOST`, not write a port or a localhost address, and open the https URL with the browser tools.
 
@@ -87,9 +89,9 @@ Git and the guest are started with `Bun.spawn` of a fixed argv, or the unkernel 
 
 ### GUI
 
-`gui/index.html` is one page: a transcript, one text field, one send button. No other controls.
+`gui/index.html` is one page: a transcript, one text field, one send button. No other controls. On load the page reads `USER_PREFERENCES.md`, the chat model streams one sentence, and the decision model chooses Heading and Note from that document. Those catalog items render above the transcript.
 
-`gui/server.ts` listens on `HOST` and `PORT` from the environment and exits when `PORT` is missing. It does not choose a port and it does not print a loopback address. The human starts it with `portless run --name agent -- bun run gui` and opens the URL from `portless get agent`. `GET /` serves the page. `POST /api/chat` accepts `{ "message": string }` and responds with `text/event-stream`. It spawns Pi from the repository root:
+`gui/server.ts` listens on `HOST` and `PORT` from the environment and exits when `PORT` is missing. It does not choose a port and it does not print a loopback address. The human starts it with `portless run --name agent -- bun run gui` and opens the URL from `portless get agent`. The public page is `https://jewell-labs.github.io/agent/`. `GET /` serves the page. `POST /api/chat` accepts `{ "message": string }` and responds with `text/event-stream`. It spawns Pi from the repository root:
 
 ```text
 pi --mode json -p --approve --no-builtin-tools --no-skills --no-context-files --tools mcp__agent__*,mcp__browser__* --model deepseek/deepseek-flash --thinking low --session-dir var/sessions --continue -- <message>
@@ -99,7 +101,7 @@ When a package is behind latest stable, the spawn also passes `--append-system-p
 
 ### Checks
 
-There is no test suite. `konsistent` is the check. A behavior proof is an eval under `evals/`. A pass is written into the README evals section. Fix a failing eval before the handoff commit.
+There is no test suite. `konsistent` is the check. A behavior proof is an eval under `evals/`. A pass is written into the README evals section. The graded diagram is `expected.md`. `sources.json` beside it attaches every mermaid node to repo files and the symbols in those files. A run writes `var/evals/coverage.json`: the files a passing eval covered, the first-party files it did not, and the coverage counts. Fix a failing eval before the handoff commit.
 
 ### Handoff
 

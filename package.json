@@ -4,6 +4,7 @@
   "scripts": {
     "mcp": "bun mcp/server.ts",
     "gui": "bun gui/server.ts",
+    "pages": "bun gui/pages.ts",
     "check": "konsistent",
     "tiny": "bun templates/tiny/server.ts"
   },

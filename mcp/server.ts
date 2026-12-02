@@ -8,6 +8,7 @@ import { dirname } from "node:path";
 import { createKernel, fetchDistro } from "unkernel/node";
 import { listServers, serverUrl, startServer, stopServer } from "./portless.js";
 import { listSkills, readSkill } from "./skills.js";
+import { readPreferences, updatePreferences } from "./preferences.js";
 import { assertStateCommit, serverStateDeps, stateCheck, stateRead, stateSave } from "./state.js";
 
 const MAX_BYTES = 256 * 1024;
@@ -121,6 +122,37 @@ server.registerTool(
     try {
       const abs = resolveInside(args.path);
       return ok(await readTextFile(abs));
+    } catch (e) {
+      return failCaught(e);
+    }
+  },
+);
+
+server.registerTool(
+  "read_preferences",
+  {
+    description:
+      "Read USER_PREFERENCES.md. The page keeps the same document in the browser and syncs it here. It is UI preference text, not a secret store.",
+  },
+  async () => {
+    try {
+      return ok((await readPreferences(process.cwd())).text);
+    } catch (e) {
+      return failCaught(e);
+    }
+  },
+);
+
+server.registerTool(
+  "update_preferences",
+  {
+    description:
+      "Replace USER_PREFERENCES.md. The next page load uses the new document. Content is text, at most 8 KiB. Do not put secrets in it.",
+    inputSchema: { content: z.string() },
+  },
+  async (args) => {
+    try {
+      return ok(await updatePreferences(process.cwd(), args.content));
     } catch (e) {
       return failCaught(e);
     }

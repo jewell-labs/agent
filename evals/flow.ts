@@ -1,3 +1,4 @@
+import { shownItems } from "../gui/preferences.js";
 import { renderPage } from "../templates/tiny/catalog.js";
 
 export type Trace = {
@@ -79,7 +80,46 @@ export function actualFlow(trace: Trace): string {
   ].join("\n");
 }
 
+/** The trace an agent would see after `read_preferences` and `read_file` of the catalog. */
+export function preferencesFlow(prefs: string, catalogSource: string): string {
+  const shown = shownItems(prefs);
+  const doc =
+    shown.has("Heading") && shown.has("Note")
+      ? "Preferences show Heading and Note"
+      : "Preferences show nothing";
+  const items =
+    /Heading:\s*\{/.test(catalogSource) && /Note:\s*\{/.test(catalogSource)
+      ? "Catalog items Heading and Note"
+      : "Catalog items are missing";
+  return [
+    "# Actual flow",
+    "",
+    "```mermaid",
+    "flowchart TD",
+    '  load["Page load"]',
+    '  prefs["read_preferences"]',
+    `  doc["${doc}"]`,
+    '  catalog["read_file gui/catalog.ts"]',
+    `  items["${items}"]`,
+    '  stream["Chat model streams one sentence"]',
+    '  decide["Decision model chooses Heading and Note"]',
+    '  page["Page renders Heading and Note"]',
+    "  load --> prefs --> doc --> catalog --> items --> stream --> decide --> page",
+    "```",
+    "",
+  ].join("\n");
+}
+
 export function traceHolds(flow: string): boolean {
+  if (flow.includes("read_preferences")) {
+    return (
+      flow.includes("read_file") &&
+      flow.includes("Preferences show Heading and Note") &&
+      flow.includes("Catalog items Heading and Note") &&
+      !flow.includes("Preferences show nothing") &&
+      !flow.includes("Catalog items are missing")
+    );
+  }
   return (
     flow.includes("read_skill") &&
     flow.includes("read_file") &&
@@ -110,7 +150,9 @@ export function reviewPrompt(id: string): string {
     "The first file is the expected flow. The second is the actual flow.",
     "Do not grade any other file.",
     "Reply with one word.",
-    "pass if the actual flow uses read_skill and read_file, names Heading, Button, and Status, and a status line is present.",
+    id === "generative-chat-ui"
+      ? "pass if the actual flow uses read_preferences and read_file, names Heading and Note, and the preferences show both."
+      : "pass if the actual flow uses read_skill and read_file, names Heading, Button, and Status, and a status line is present.",
     "fail otherwise.",
   ].join("\n");
 }

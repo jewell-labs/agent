@@ -35,11 +35,11 @@ const schema = defineSchema((s) => ({
   }),
 }));
 
-const catalog = defineCatalog(schema, {
+export const catalog = defineCatalog(schema, {
   components: {
     Stack: {
       props: z.object({}),
-      description: "A column of provider controls",
+      description: "A column",
     },
     Heading: {
       props: z.object({ text: z.string() }),
@@ -76,7 +76,7 @@ const catalog = defineCatalog(schema, {
   },
 });
 
-type Spec = {
+export type Spec = {
   root: string;
   elements: Record<string, { type: string; props: Record<string, unknown>; children: string[] }>;
 };
@@ -91,7 +91,7 @@ function escapeText(value: string): string {
   });
 }
 
-function render(page: Spec): string {
+export function renderSpec(page: Spec): string {
   const checked = catalog.validate(page);
   if (!checked.success) {
     throw new Error("The provider spec does not match the catalog");
@@ -172,7 +172,7 @@ export function renderPicker(input: {
     label: "Continue and download",
     disabled: !canContinue(input.webgpu, input.chatId, input.decisionId, input.features),
   });
-  return render({ root: "page", elements });
+  return renderSpec({ root: "page", elements });
 }
 
 export function renderProgress(rows: ProgressRow[]): string {
@@ -190,5 +190,5 @@ export function renderProgress(rows: ProgressRow[]): string {
       detail: row.detail,
     });
   }
-  return render({ root: "page", elements });
+  return renderSpec({ root: "page", elements });
 }

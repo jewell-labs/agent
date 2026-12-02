@@ -289,6 +289,14 @@ export function decisionMessages(message: string): { role: "system" | "user" | "
   ];
 }
 
+export function welcomePrompt(preferences: string): { system: string; user: string } {
+  return {
+    system:
+      "Say one sentence about this page. Mention Heading when the preferences show a heading, and Note when they show a note. Do not claim that a file changed.",
+    user: preferences.trim().slice(0, 500),
+  };
+}
+
 export function chatPrompt(message: string, decision: Decision): { system: string; user: string } {
   return {
     system: "Answer the person in one sentence. Mention the action and the confidence. Do not claim that a file changed.",

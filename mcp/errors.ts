@@ -17,6 +17,7 @@ export const CODES = {
   state_spec: "That specification did not check.",
   state_unavailable: "The Stately studio is not available.",
   state_name: "That model name is not allowed.",
+  preferences_invalid: "Those preferences must be text, at most 8 KiB.",
 } as const;
 
 export type AgentCode = keyof typeof CODES;

@@ -2,6 +2,8 @@ import { join } from "node:path";
 import { existsSync, readdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { checkerStamp, commandVersion, sessionWarning } from "../mcp/drift.js";
+import { readPreferences, writePreferences } from "../mcp/preferences.js";
+import { normalizePreferenceText } from "./preferences.js";
 import { evalResponse } from "../evals/run.js";
 import { agentSettled, chatSpawnArgs, textDelta } from "./spawn.js";
 
@@ -153,6 +155,40 @@ const server = Bun.serve({
       return new Response(html, {
         headers: { "content-type": "text/html; charset=utf-8" },
       });
+    }
+    if (url.pathname === "/api/preferences") {
+      if (req.method === "GET") {
+        try {
+          return Response.json(await readPreferences(process.cwd()));
+        } catch {
+          return new Response("Those preferences must be text, at most 8 KiB.", { status: 400 });
+        }
+      }
+      if (req.method === "PUT") {
+        const raw = await req.text();
+        if (raw.length > 12000) return new Response("Preferences are too long.", { status: 400 });
+        let body: { revision?: unknown; text?: unknown };
+        try {
+          body = JSON.parse(raw);
+        } catch {
+          return new Response("Preferences must be text.", { status: 400 });
+        }
+        let text: string;
+        try {
+          text = normalizePreferenceText(body.text);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "Preferences must be text.";
+          return new Response(message, { status: 400 });
+        }
+        const revision = body.revision;
+        if (typeof revision !== "number" || !Number.isInteger(revision) || revision < 1 || revision > 1_000_000) {
+          return new Response("That revision is not allowed.", { status: 400 });
+        }
+        const current = await readPreferences(process.cwd());
+        if (revision <= current.revision) return Response.json(current);
+        await writePreferences(process.cwd(), revision, text);
+        return Response.json({ revision, text });
+      }
     }
     const evalPage = await evalResponse(req, url);
     if (evalPage) return evalPage;
