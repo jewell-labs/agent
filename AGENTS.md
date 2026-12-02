@@ -15,8 +15,10 @@ bun.lock
 .pi/APPEND_SYSTEM.md
 .pi/extensions/guard.ts
 .pi/skills/handoff/SKILL.md
+.pi/skills/servers/SKILL.md
 mcp/server.ts
 mcp/jail.ts
+mcp/portless.ts
 mcp/server.test.ts
 gui/server.ts
 gui/index.html
@@ -34,9 +36,11 @@ Every MCP path is resolved against the process working directory. A path that es
 
 Work moves between agents as commits on one local branch. The commit message is the handoff. The next agent calls `git_log` and `git_show` before it writes.
 
+Local apps are Portless names. An agent starts one with `server_start`, opens it with `server_url`, and sees every running service with `servers_list`. Those tools return a name and an `https` URL. They do not accept a port, a command, or a tunnel flag. `server_start` runs `portless run --name <name> --script <script>` for a `package.json` script that listens on `PORT` and `HOST`. A script that contains a port, a localhost address, or `--lan` is an error. Names `mlx`, `llama`, `flagseeker`, `portless`, and `localhost` are reserved. `server_stop` stops only a server this agent started.
+
 ### MCP
 
-`.pi/mcp.json` registers server `agent`: command `bun`, args `["mcp/server.ts"]`, exposure `direct`, description `Git handoff and files inside this repo. No shell.`
+`.pi/mcp.json` registers server `agent`: command `bun`, args `["mcp/server.ts"]`, exposure `direct`, description `Git handoff, files inside this repo, and named local servers. No shell.`
 
 `mcp/server.ts` speaks MCP over stdio with `@modelcontextprotocol/sdk` (`McpServer`, `StdioServerTransport`). It logs nothing to stdout. Tools:
 
@@ -55,10 +59,16 @@ Work moves between agents as commits on one local branch. The commit message is 
 | `git_add` | `paths` | `git add --` those paths, after the jail and the secret-name refusal. |
 | `git_commit` | `message` | `git commit -m <message>` with `message` as one argument. Error when there is nothing to commit. |
 | `guest_exec` | `argv` | Boot a fresh unkernel Alpine guest with `createKernel` from `unkernel/node`: `memoryMiB` 256, `fetchDistro("alpine")`, no `net`, no mounts. `vm.exec(argv[0], argv.slice(1))`, then `vm.stop()`. `argv` has 1 to 8 strings, no spaces required, each at most 200 characters. Return exit code, stdout, and stderr. On failure, return the error text. |
+| `servers_list` | none | Running Portless routes as `{ name, url }`. `url` is `https://<name>.localhost` with no port. |
+| `server_url` | `name` | The https URL of a running server. Error when it is not running. |
+| `server_start` | `name`, `script` | `portless run --name <name> --script <script>`. `script` is a `package.json` script name. Error for a reserved name, a missing script, or a script that binds a port. If that name is already running, return its URL and do not start a second process. |
+| `server_stop` | `name` | Stop a server recorded by `server_start`. Error for any other process. |
 
 Git and the guest are started with `Bun.spawn` of a fixed argv, or the unkernel API. There is no shell string.
 
-`.pi/APPEND_SYSTEM.md` states the rules in a few sentences: use only the `agent` MCP tools, keep paths inside the working directory, and hand off with `git_commit` after `git_log` and `git_show` of the branch.
+`.pi/APPEND_SYSTEM.md` states the rules in a few sentences: use only the `agent` MCP tools, keep paths inside the working directory, start and open local servers only with the server tools, never bind a port or return a localhost address, and hand off with `git_commit` after `git_log` and `git_show` of the branch.
+
+`.pi/skills/servers/SKILL.md` frontmatter `name: servers` and a description that says to use it when starting, opening, or listing local apps. The body says to read it with `read_skill`, use `servers_list`, `server_url`, and `server_start`, listen on `PORT` and `HOST`, and not write a port or a localhost address.
 
 `.pi/skills/handoff/SKILL.md` frontmatter `name: handoff` and a description that says to use it when continuing work on a branch. The body says: read this skill with `read_skill`, read the branch with `git_log` and `git_show`, add a failing test first, commit that red test with a message that names the next agent, and leave the implementation for that agent.
 
@@ -66,7 +76,7 @@ Git and the guest are started with `Bun.spawn` of a fixed argv, or the unkernel 
 
 `gui/index.html` is one page: a transcript, one text field, one send button. No other controls.
 
-`gui/server.ts` listens on `127.0.0.1:4173`. `GET /` serves the page. `POST /api/chat` accepts `{ "message": string }` and responds with `text/event-stream`. It spawns Pi from the repository root:
+`gui/server.ts` listens on `HOST` and `PORT` from the environment and exits when `PORT` is missing. It does not choose a port and it does not print a loopback address. The human starts it with `portless run --name agent -- bun run gui` and opens the URL from `portless get agent`. `GET /` serves the page. `POST /api/chat` accepts `{ "message": string }` and responds with `text/event-stream`. It spawns Pi from the repository root:
 
 ```text
 pi --mode json -p --approve --no-builtin-tools --tools mcp__agent__* --model deepseek/deepseek-flash --thinking low --session-dir var/sessions --continue -- <message>
@@ -84,6 +94,9 @@ The first request of a process omits `--continue` when `var/sessions` has no ses
 - `tools/list` names every tool above and does not name `bash` or `read`.
 - `git_add` of `.env` is an error.
 - `guest_exec` of `["uname", "-m"]` returns `aarch64` when the unkernel package can fetch Alpine. If the fetch fails offline, the test asserts the error text mentions Alpine or the network, and does not fail the suite for that reason.
+- `servers_list` returns names and `https` URLs and does not contain a loopback host or a port.
+- `server_start` rejects the reserved name `mlx` and a script that is not in `package.json`.
+- `server_stop` of `mlx` is an error.
 
 `bun test` is the check. Fix failures before the handoff commit.
 

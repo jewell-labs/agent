@@ -5,6 +5,7 @@ import { resolveInside, isSecretName } from "./jail.js";
 import { readFile, writeFile, mkdir, stat } from "node:fs/promises";
 import { dirname } from "node:path";
 import { createKernel, fetchDistro } from "unkernel/node";
+import { listServers, serverUrl, startServer, stopServer } from "./portless.js";
 
 const MAX_BYTES = 256 * 1024;
 
@@ -355,6 +356,66 @@ server.registerTool(
       }
       const msg = e instanceof Error ? e.message : String(e);
       return fail(`guest_exec failed: ${msg}`);
+    }
+  },
+);
+
+server.registerTool(
+  "servers_list",
+  {
+    description: "List running local servers as names and https URLs. No ports.",
+  },
+  async () => {
+    try {
+      return ok(JSON.stringify(await listServers()));
+    } catch (e) {
+      return fail(e instanceof Error ? e.message : String(e));
+    }
+  },
+);
+
+server.registerTool(
+  "server_url",
+  {
+    description: "Return the https URL for a running server name.",
+    inputSchema: { name: z.string() },
+  },
+  async (args) => {
+    try {
+      return ok(JSON.stringify(await serverUrl(args.name)));
+    } catch (e) {
+      return fail(e instanceof Error ? e.message : String(e));
+    }
+  },
+);
+
+server.registerTool(
+  "server_start",
+  {
+    description:
+      "Start a package.json script through Portless. The script name is not a command. Portless assigns the port.",
+    inputSchema: { name: z.string(), script: z.string() },
+  },
+  async (args) => {
+    try {
+      return ok(JSON.stringify(await startServer(args.name, args.script)));
+    } catch (e) {
+      return fail(e instanceof Error ? e.message : String(e));
+    }
+  },
+);
+
+server.registerTool(
+  "server_stop",
+  {
+    description: "Stop a server this agent started.",
+    inputSchema: { name: z.string() },
+  },
+  async (args) => {
+    try {
+      return ok(await stopServer(args.name));
+    } catch (e) {
+      return fail(e instanceof Error ? e.message : String(e));
     }
   },
 );

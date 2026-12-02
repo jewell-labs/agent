@@ -2,8 +2,14 @@ import { join } from "node:path";
 import { existsSync, readdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 
-const PORT = 4173;
 const SESSION_DIR = "var/sessions";
+
+const port = Number(process.env.PORT);
+const hostname = process.env.HOST || "127.0.0.1";
+if (!Number.isInteger(port) || port < 1 || port > 65535) {
+  console.error("PORT is required");
+  process.exit(1);
+}
 
 /** True when var/sessions already holds at least one session file. */
 function hasSessions(): boolean {
@@ -110,8 +116,8 @@ function chatResponse(message: string): Response {
 }
 
 const server = Bun.serve({
-  hostname: "127.0.0.1",
-  port: PORT,
+  hostname,
+  port,
   async fetch(req) {
     const url = new URL(req.url);
     if (req.method === "GET" && url.pathname === "/") {
@@ -137,4 +143,4 @@ const server = Bun.serve({
   },
 });
 
-console.log(`gui listening on http://127.0.0.1:${server.port}`);
+console.log("gui listening");

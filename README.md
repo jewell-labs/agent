@@ -6,6 +6,7 @@
 git clone https://github.com/jewell-labs/agent.git
 cd agent
 bun install
+portless doctor
 ```
 
 Pi reads `~/.pi/agent/auth.json` for DeepSeek. Trust this project once:
@@ -17,7 +18,7 @@ pi --approve --model deepseek/deepseek-flash
 ## Chat
 
 ```sh
-bun run gui
+portless run --name agent -- bun run gui
 ```
 
-Open http://127.0.0.1:4173 and send a message.
+Open the URL from `portless get agent`.

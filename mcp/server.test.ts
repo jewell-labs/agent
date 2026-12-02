@@ -2,6 +2,7 @@ import { test, expect, describe, beforeAll, afterAll } from "bun:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { resolveInside, isSecretName } from "./jail.js";
+import { checkServerName, scriptBindsPort, startArgs, toPublicRoutes } from "./portless.js";
 
 const ALL_TOOLS = [
   "read_skill",
@@ -17,6 +18,10 @@ const ALL_TOOLS = [
   "git_add",
   "git_commit",
   "guest_exec",
+  "servers_list",
+  "server_url",
+  "server_start",
+  "server_stop",
 ];
 
 type CallResult = {
@@ -125,6 +130,61 @@ describe("agent MCP server", () => {
     })) as CallResult;
     expect(head.isError).toBeFalsy();
     expect(textOf(head)).toContain("commit ");
+  });
+
+  test("portless names and start argv never choose a port", () => {
+    expect(startArgs("agent", "gui")).toEqual(["portless", "run", "--name", "agent", "--script", "gui"]);
+    expect(() => checkServerName("mlx")).toThrow();
+    expect(() => checkServerName("flagseeker")).toThrow();
+    expect(() => startArgs("agent", "dev --port 3000")).toThrow();
+    expect(scriptBindsPort("bun --port 3000")).toBe(true);
+    expect(scriptBindsPort("http://localhost:4173")).toBe(true);
+    expect(scriptBindsPort("bun gui/server.ts")).toBe(false);
+    const listed = toPublicRoutes(
+      JSON.stringify({
+        routes: [
+          { hostname: "mlx.localhost", url: "https://mlx.localhost", port: 4905, pid: 1 },
+          { hostname: "bad.localhost", url: "http://127.0.0.1:9", port: 9 },
+        ],
+      }),
+    );
+    expect(listed).toEqual([{ name: "mlx", url: "https://mlx.localhost" }]);
+    expect(JSON.stringify(listed)).not.toContain("4905");
+    expect(JSON.stringify(listed)).not.toContain("127.0.0.1");
+  });
+
+  test("servers_list returns names and https URLs", async () => {
+    const result = (await client.callTool({ name: "servers_list", arguments: {} })) as CallResult;
+    expect(result.isError).toBeFalsy();
+    const text = textOf(result);
+    const routes = JSON.parse(text) as { name: string; url: string }[];
+    expect(routes.length).toBeGreaterThan(0);
+    for (const route of routes) {
+      expect(route.url).toMatch(/^https:\/\/[a-z0-9.-]+$/);
+    }
+    expect(text).not.toContain("127.0.0.1");
+    expect(text).not.toMatch(/localhost:\d/);
+  });
+
+  test("server_start and server_stop refuse owned names and unknown servers", async () => {
+    const start = (await client.callTool({
+      name: "server_start",
+      arguments: { name: "mlx", script: "gui" },
+    })) as CallResult;
+    expect(start.isError).toBe(true);
+
+    const missing = (await client.callTool({
+      name: "server_start",
+      arguments: { name: "agent", script: "missing" },
+    })) as CallResult;
+    expect(missing.isError).toBe(true);
+
+    const stop = (await client.callTool({
+      name: "server_stop",
+      arguments: { name: "mlx" },
+    })) as CallResult;
+    expect(stop.isError).toBe(true);
+    expect(textOf(stop)).not.toMatch(/:\d{2,5}/);
   });
 
   test("git_add of .env is an error", async () => {

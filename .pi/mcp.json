@@ -4,7 +4,7 @@
       "command": "bun",
       "args": ["mcp/server.ts"],
       "exposure": "direct",
-      "description": "Git handoff and files inside this repo. No shell."
+      "description": "Git handoff, files inside this repo, and named local servers. No shell."
     }
   }
 }
