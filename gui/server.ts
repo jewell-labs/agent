@@ -2,9 +2,34 @@ import { join } from "node:path";
 import { existsSync, readdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { checkerStamp, commandVersion, sessionWarning } from "../mcp/drift.js";
-import { chatSpawnArgs } from "./spawn.js";
+import { evalResponse } from "../evals/run.js";
+import { agentSettled, chatSpawnArgs, textDelta } from "./spawn.js";
 
 const SESSION_DIR = "var/sessions";
+
+/** Build the browser bundle once. Weights stay in the browser cache, not in this process. */
+async function bundleAssets(): Promise<Map<string, Uint8Array>> {
+  const result = await Bun.build({
+    entrypoints: [join(process.cwd(), "gui/client.ts"), join(process.cwd(), "gui/worker.ts")],
+    target: "browser",
+    format: "esm",
+    naming: "[name].[ext]",
+  });
+  if (!result.success) {
+    console.error("gui bundle failed");
+    process.exit(1);
+  }
+  const files = new Map<string, Uint8Array>();
+  for (const output of result.outputs) {
+    const name = output.path.split("/").pop() ?? "";
+    if (name.endsWith(".js")) files.set(`/assets/${name}`, new Uint8Array(await output.arrayBuffer()));
+  }
+  if (!files.has("/assets/client.js") || !files.has("/assets/worker.js")) {
+    console.error("gui bundle failed");
+    process.exit(1);
+  }
+  return files;
+}
 
 const port = Number(process.env.PORT);
 const hostname = process.env.HOST || "127.0.0.1";
@@ -76,14 +101,10 @@ async function chatResponse(message: string): Promise<Response> {
             if (!line.trim()) continue;
             try {
               const record = JSON.parse(line);
-              if (
-                record.type === "message_update" &&
-                record.assistantMessageEvent?.type === "text_delta"
-              ) {
-                controller.enqueue(
-                  encoder.encode(`data: ${record.assistantMessageEvent.delta}\n\n`),
-                );
-              } else if (record.type === "agent_settled") {
+              const delta = textDelta(record);
+              if (delta !== undefined) {
+                controller.enqueue(encoder.encode(`data: ${delta}\n\n`));
+              } else if (agentSettled(record)) {
                 controller.enqueue(encoder.encode("data: [done]\n\n"));
                 settled = true;
                 break;
@@ -111,17 +132,30 @@ async function chatResponse(message: string): Promise<Response> {
   });
 }
 
+const assets = await bundleAssets();
+
 const server = Bun.serve({
   hostname,
   port,
   async fetch(req) {
     const url = new URL(req.url);
+    if (req.method === "GET" && assets.has(url.pathname)) {
+      const body = assets.get(url.pathname);
+      return new Response(body, {
+        headers: {
+          "content-type": "text/javascript; charset=utf-8",
+          "cache-control": "no-cache",
+        },
+      });
+    }
     if (req.method === "GET" && url.pathname === "/") {
       const html = await readFile(join(process.cwd(), "gui", "index.html"), "utf8");
       return new Response(html, {
         headers: { "content-type": "text/html; charset=utf-8" },
       });
     }
+    const evalPage = await evalResponse(req, url);
+    if (evalPage) return evalPage;
     if (req.method === "POST" && url.pathname === "/api/chat") {
       let body: { message?: unknown };
       try {

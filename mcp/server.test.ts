@@ -3,6 +3,7 @@ import { mkdir, rm } from "node:fs/promises";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { hasCode } from "@vercel/error";
+import { actualFlow, traceHolds } from "../evals/flow.js";
 import { chatSpawnArgs } from "../gui/spawn.js";
 import { publicText } from "./errors.js";
 import { resolveInside, isSecretName } from "./jail.js";
@@ -285,6 +286,22 @@ describe("agent MCP server", () => {
     };
     expect(mcp.mcpServers.browser.args).toEqual(["mcp", "--tools", "core,react"]);
     expect(mcp.mcpServers.browser.args.join(",")).not.toContain("all");
+  });
+
+  test("the tiny catalog is read with the same tools", async () => {
+    const skill = (await client.callTool({
+      name: "read_skill",
+      arguments: { name: "tiny", section: "Catalog" },
+    })) as CallResult;
+    const spec = (await client.callTool({
+      name: "read_file",
+      arguments: { path: "templates/tiny/spec.json" },
+    })) as CallResult;
+    expect(skill.isError).toBeFalsy();
+    expect(spec.isError).toBeFalsy();
+    const flow = actualFlow({ skill: textOf(skill), specText: textOf(spec) });
+    expect(traceHolds(flow)).toBe(true);
+    expect(flow).not.toMatch(/127\.0\.0\.1|localhost:\d/);
   });
 
   test("konsistent passes, and fails when .pi/skills is present", async () => {

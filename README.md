@@ -22,3 +22,9 @@ portless run --name agent -- bun run gui
 ```
 
 Open the URL from `portless get agent`.
+
+## Evals
+
+<!-- evals:start -->
+- [Add a status line to the tiny page](https://agent.localhost/evals/add-status-line-tiny-page)
+<!-- evals:end -->

@@ -31,6 +31,41 @@ export function chatSpawnArgs(message: string, continueSession: boolean, warning
   return args;
 }
 
+/** A fresh reviewer. It can read the two flow documents and cannot continue the chat session. */
+export function reviewSpawnArgs(message: string): string[] {
+  return [
+    "--mode",
+    "json",
+    "-p",
+    "--approve",
+    "--no-builtin-tools",
+    "--no-skills",
+    "--no-context-files",
+    "--no-session",
+    "--tools",
+    "mcp__agent__read_file",
+    "--model",
+    "deepseek/deepseek-flash",
+    "--thinking",
+    "low",
+    "--",
+    message,
+  ];
+}
+
+export function textDelta(record: {
+  type?: string;
+  assistantMessageEvent?: { type?: string; delta?: string };
+}): string | undefined {
+  if (record.type !== "message_update") return undefined;
+  if (record.assistantMessageEvent?.type !== "text_delta") return undefined;
+  return record.assistantMessageEvent.delta ?? "";
+}
+
+export function agentSettled(record: { type?: string }): boolean {
+  return record.type === "agent_settled";
+}
+
 /** A drift note is prose. A path would be read as a file and would replace the operating rules. */
 function sessionNote(warning: string): string | undefined {
   const note = warning.trim();

@@ -15,6 +15,27 @@
       flex-direction: column;
       height: 100vh;
     }
+    #progress {
+      padding: 0.75rem 1rem 0;
+    }
+    #progress h2 {
+      margin: 0 0 0.4rem;
+      font-size: 0.95rem;
+    }
+    #progress label {
+      display: block;
+      margin-top: 0.6rem;
+    }
+    #progress progress {
+      display: block;
+      width: 100%;
+      margin-top: 0.25rem;
+    }
+    #progress p {
+      margin: 0.2rem 0 0;
+      color: #667;
+      font-size: 0.85rem;
+    }
     #transcript {
       flex: 1;
       overflow-y: auto;
@@ -33,7 +54,7 @@
       padding: 0.75rem;
       border-top: 1px solid rgba(128, 128, 128, 0.35);
     }
-    input {
+    #message {
       flex: 1;
       padding: 0.5rem 0.75rem;
       font: inherit;
@@ -53,87 +74,44 @@
       opacity: 0.5;
       cursor: default;
     }
+    dialog {
+      border: 1px solid rgba(128, 128, 128, 0.5);
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      max-width: 36rem;
+      width: calc(100% - 2rem);
+      color: inherit;
+      background: canvas;
+    }
+    dialog::backdrop {
+      background: rgba(0, 0, 0, 0.45);
+    }
+    dialog h2 {
+      margin: 0.9rem 0 0.3rem;
+      font-size: 1rem;
+    }
+    dialog h2:first-child {
+      margin-top: 0;
+    }
+    dialog label {
+      display: flex;
+      gap: 0.5rem;
+      align-items: center;
+      margin: 0.35rem 0;
+    }
+    dialog button {
+      margin-top: 0.8rem;
+    }
   </style>
 </head>
 <body>
+  <div id="progress"></div>
   <div id="transcript"></div>
   <form id="chat">
-    <input id="message" type="text" autocomplete="off" placeholder="Send a message" />
-    <button id="send" type="submit">Send</button>
+    <input id="message" type="text" autocomplete="off" placeholder="Send a message" disabled />
+    <button id="send" type="submit" disabled>Send</button>
   </form>
-
-  <script>
-    const transcript = document.getElementById("transcript");
-    const form = document.getElementById("chat");
-    const input = document.getElementById("message");
-    const sendButton = document.getElementById("send");
-
-    function appendUser(text) {
-      const node = document.createElement("div");
-      node.className = "user";
-      node.textContent = "> " + text;
-      transcript.appendChild(node);
-      transcript.scrollTop = transcript.scrollHeight;
-    }
-
-    form.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      const message = input.value.trim();
-      if (!message || sendButton.disabled) return;
-
-      input.value = "";
-      sendButton.disabled = true;
-      appendUser(message);
-
-      const line = document.createElement("div");
-      transcript.appendChild(line);
-
-      let current = "";
-      let buffer = "";
-      let done = false;
-
-      try {
-        const response = await fetch("/api/chat", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ message }),
-        });
-        if (!response.ok || !response.body) {
-          line.textContent = "(error: request failed)";
-          return;
-        }
-
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        while (!done) {
-          const { done: streamDone, value } = await reader.read();
-          if (streamDone) break;
-          buffer += decoder.decode(value, { stream: true });
-          let nl;
-          while ((nl = buffer.indexOf("\n")) !== -1) {
-            let raw = buffer.slice(0, nl);
-            buffer = buffer.slice(nl + 1);
-            if (raw.endsWith("\r")) raw = raw.slice(0, -1);
-            if (raw.startsWith("data:")) {
-              let payload = raw.slice(5);
-              if (payload.startsWith(" ")) payload = payload.slice(1);
-              if (payload === "[done]") {
-                done = true;
-                break;
-              }
-              current += payload;
-              line.textContent = current;
-              transcript.scrollTop = transcript.scrollHeight;
-            }
-          }
-        }
-      } catch {
-        line.textContent = "(error: connection lost)";
-      } finally {
-        sendButton.disabled = false;
-        input.focus();
-      }
-    });
-  </script>
+  <dialog id="providers"></dialog>
+  <script type="module" src="/assets/client.js"></script>
 </body>
 </html>
