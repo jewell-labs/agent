@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "agent": {
+      "command": "bun",
+      "args": ["mcp/server.ts"],
+      "exposure": "direct",
+      "description": "Git handoff and files inside this repo. No shell."
+    }
+  }
+}

@@ -1,0 +1,132 @@
+import { test, expect, describe, beforeAll, afterAll } from "bun:test";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { resolveInside, isSecretName } from "./jail.js";
+
+const ALL_TOOLS = [
+  "read_skill",
+  "read_file",
+  "write_file",
+  "edit_file",
+  "git_status",
+  "git_log",
+  "git_show",
+  "git_diff",
+  "git_branch",
+  "git_checkout",
+  "git_add",
+  "git_commit",
+  "guest_exec",
+];
+
+type CallResult = {
+  content: { type: string; text?: string }[];
+  isError?: boolean;
+};
+
+function textOf(result: CallResult): string {
+  return result.content[0]?.text ?? "";
+}
+
+describe("agent MCP server", () => {
+  let client: Client;
+  let transport: StdioClientTransport;
+
+  beforeAll(async () => {
+    transport = new StdioClientTransport({
+      command: "bun",
+      args: ["mcp/server.ts"],
+      cwd: process.cwd(),
+      stderr: "pipe",
+    });
+    client = new Client({ name: "test", version: "1.0.0" });
+    await client.connect(transport);
+  });
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  test("jail rejects ../ and absolute paths outside the working directory", () => {
+    expect(() => resolveInside("../secret")).toThrow();
+    expect(() => resolveInside("/etc/passwd")).toThrow();
+    expect(resolveInside("mcp/server.ts")).toBe(`${process.cwd()}/mcp/server.ts`);
+  });
+
+  test("isSecretName flags secrets", () => {
+    expect(isSecretName(".env")).toBe(true);
+    expect(isSecretName("auth.json")).toBe(true);
+    expect(isSecretName("key.pem")).toBe(true);
+    expect(isSecretName("id_rsa")).toBe(true);
+    expect(isSecretName("README.md")).toBe(false);
+  });
+
+  test("read_file and write_file reject paths that escape the working directory", async () => {
+    const readResult = (await client.callTool({
+      name: "read_file",
+      arguments: { path: "../secret" },
+    })) as CallResult;
+    expect(readResult.isError).toBe(true);
+
+    const writeResult = (await client.callTool({
+      name: "write_file",
+      arguments: { path: "../secret", content: "x" },
+    })) as CallResult;
+    expect(writeResult.isError).toBe(true);
+  });
+
+  test("read_skill with handoff returns the skill body", async () => {
+    const result = (await client.callTool({
+      name: "read_skill",
+      arguments: { name: "handoff" },
+    })) as CallResult;
+    expect(result.isError).toBeFalsy();
+    expect(textOf(result)).toContain("name: handoff");
+  });
+
+  test("git_log includes a commit subject", async () => {
+    const result = (await client.callTool({
+      name: "git_log",
+      arguments: { max: 5 },
+    })) as CallResult;
+    expect(result.isError).toBeFalsy();
+    expect(textOf(result)).toContain("docs: add the setup sheet");
+  });
+
+  test("tools/list names every tool above and does not name bash or read", async () => {
+    const result = await client.listTools();
+    const names = result.tools.map((tool) => tool.name);
+    for (const expected of ALL_TOOLS) {
+      expect(names).toContain(expected);
+    }
+    expect(names).not.toContain("bash");
+    expect(names).not.toContain("read");
+  });
+
+  test("git_add of .env is an error", async () => {
+    const result = (await client.callTool({
+      name: "git_add",
+      arguments: { paths: [".env"] },
+    })) as CallResult;
+    expect(result.isError).toBe(true);
+  });
+
+  test(
+    "guest_exec of uname -m returns aarch64, or an offline error mentioning Alpine or the network",
+    async () => {
+      const result = (await client.callTool({
+        name: "guest_exec",
+        arguments: { argv: ["uname", "-m"] },
+      })) as CallResult;
+      const text = textOf(result);
+      if (result.isError) {
+        expect(text.toLowerCase()).toMatch(/alpine|network/);
+      } else {
+        const parsed = JSON.parse(text) as { stdout: string; exitCode: number };
+        expect(parsed.exitCode).toBe(0);
+        expect(parsed.stdout.trim()).toBe("aarch64");
+      }
+    },
+    180000,
+  );
+});

@@ -1,0 +1,16 @@
+{
+  "name": "agent",
+  "type": "module",
+  "scripts": {
+    "mcp": "bun mcp/server.ts",
+    "gui": "bun gui/server.ts",
+    "check": "bun test"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.25.1",
+    "unkernel": "^0.3.0-261130-3ef745b"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.2.19"
+  }
+}
