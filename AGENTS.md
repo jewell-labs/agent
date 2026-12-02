@@ -26,7 +26,6 @@ mcp/skills.ts
 mcp/state.ts
 mcp/errors.ts
 mcp/drift.ts
-mcp/server.test.ts
 gui/server.ts
 gui/spawn.ts
 gui/index.html
@@ -34,7 +33,7 @@ konsistent.json
 templates/tiny/
 ```
 
-`package.json` is a Bun project, `"type": "module"`, with scripts `mcp` (`bun mcp/server.ts`), `gui` (`bun gui/server.ts`), `tiny` (`bun templates/tiny/server.ts`), and `check` (`bun test && konsistent`). Dependencies are `@modelcontextprotocol/sdk`, `unkernel`, and `@vercel/error`. Dev dependencies are `@types/bun` if the tests need it, and `konsistent`. `.gitignore` ignores `node_modules/`, `var/`, and `bun.lock` is committed.
+`package.json` is a Bun project, `"type": "module"`, with scripts `mcp` (`bun mcp/server.ts`), `gui` (`bun gui/server.ts`), `tiny` (`bun templates/tiny/server.ts`), and `check` (`konsistent`). Dependencies are `@modelcontextprotocol/sdk`, `unkernel`, and `@vercel/error`. Dev dependencies are `@types/bun` and `konsistent`. `.gitignore` ignores `node_modules/`, `var/`, and `bun.lock` is committed.
 
 ### Rules the runtime enforces
 
@@ -84,7 +83,7 @@ Git and the guest are started with `Bun.spawn` of a fixed argv, or the unkernel 
 
 `skills/servers/SKILL.md` frontmatter `name: servers` and a description that says to use it when starting, opening, or listing local apps. The body says to use `servers_list`, `server_url`, and `server_start`, listen on `PORT` and `HOST`, not write a port or a localhost address, and open the https URL with the browser tools.
 
-`skills/handoff/SKILL.md` frontmatter `name: handoff` and a description that says to use it when continuing work on a branch. The body says: read this skill with `read_skill`, read the branch with `git_log` and `git_show`, add a failing test first, commit that red test with a message that names the next agent, and leave the implementation for that agent.
+`skills/handoff/SKILL.md` frontmatter `name: handoff` and a description that says to use it when continuing work on a branch. The body says: read this skill with `read_skill`, read the branch with `git_log` and `git_show`, prove the change with an eval under `evals/`, and do not add a test file.
 
 ### GUI
 
@@ -100,21 +99,8 @@ When a package is behind latest stable, the spawn also passes `--append-system-p
 
 ### Checks
 
-`mcp/server.test.ts` imports the jail from `mcp/jail.ts` and also speaks to the server over stdio.
-
-- A path of `../` or an absolute path outside the working directory is rejected by `read_file` and `write_file`.
-- `read_skill` with `handoff` and no section returns the outline and does not return a section body.
-- `tools/list` names `list_skills`.
-- `git_log` includes a commit subject.
-- `tools/list` names every tool above and does not name `bash` or `read`.
-- `git_add` of `.env` is an error.
-- `guest_exec` of `["uname", "-m"]` returns `aarch64` when the unkernel package can fetch Alpine. If the fetch fails offline, the test asserts the error text mentions Alpine or the network, and does not fail the suite for that reason.
-- `servers_list` returns names and `https` URLs and does not contain a loopback host or a port.
-- `server_start` rejects the reserved name `mlx` and a script that is not in `package.json`.
-- `server_stop` of `mlx` is an error.
-
-`bun test && konsistent` is the check. Package drift checks in the suite use a fake registry. Fix failures before the handoff commit.
+There is no test suite. `konsistent` is the check. A behavior proof is an eval under `evals/`. A pass is written into the README evals section. Fix a failing eval before the handoff commit.
 
 ### Handoff
 
-When `bun test` passes, commit the new files. Do not commit `node_modules/` or `var/`. The commit message is the handoff: what landed, the GUI command, and that `bun test` passed.
+When the eval passes, commit the new files. Do not commit `node_modules/` or `var/`. The commit message is the handoff: what landed, the GUI command, and that the eval passed.
