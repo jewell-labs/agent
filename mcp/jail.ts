@@ -1,4 +1,5 @@
 import { resolve, relative, isAbsolute, sep } from "node:path";
+import { agentError } from "./errors.js";
 
 const cwd = process.cwd();
 
@@ -8,12 +9,12 @@ const cwd = process.cwd();
  */
 export function resolveInside(input: string): string {
   if (typeof input !== "string" || input.trim() === "") {
-    throw new Error("path is required");
+    throw agentError("path_escapes", "A path is required.");
   }
   const abs = resolve(cwd, input);
   const rel = relative(cwd, abs);
   if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
-    throw new Error(`Path escapes the working directory: ${input}`);
+    throw agentError("path_escapes");
   }
   return abs;
 }

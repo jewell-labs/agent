@@ -14,21 +14,31 @@ bun.lock
 .pi/settings.json
 .pi/APPEND_SYSTEM.md
 .pi/extensions/guard.ts
-.pi/skills/handoff/SKILL.md
-.pi/skills/servers/SKILL.md
+skills/handoff/SKILL.md
+skills/servers/SKILL.md
+skills/tiny/SKILL.md
+skills/state/SKILL.md
+skills/remote.json
 mcp/server.ts
 mcp/jail.ts
 mcp/portless.ts
+mcp/skills.ts
+mcp/state.ts
+mcp/errors.ts
+mcp/drift.ts
 mcp/server.test.ts
 gui/server.ts
+gui/spawn.ts
 gui/index.html
+konsistent.json
+templates/tiny/
 ```
 
-`package.json` is a Bun project, `"type": "module"`, with scripts `mcp` (`bun mcp/server.ts`), `gui` (`bun gui/server.ts`), and `check` (`bun test`). Dependencies are `@modelcontextprotocol/sdk` and `unkernel`. Dev dependency is `@types/bun` if the tests need it. `.gitignore` ignores `node_modules/`, `var/`, and `bun.lock` is committed.
+`package.json` is a Bun project, `"type": "module"`, with scripts `mcp` (`bun mcp/server.ts`), `gui` (`bun gui/server.ts`), `tiny` (`bun templates/tiny/server.ts`), and `check` (`bun test && konsistent`). Dependencies are `@modelcontextprotocol/sdk`, `unkernel`, and `@vercel/error`. Dev dependencies are `@types/bun` if the tests need it, and `konsistent`. `.gitignore` ignores `node_modules/`, `var/`, and `bun.lock` is committed.
 
 ### Rules the runtime enforces
 
-The human has one control: a text box that streams a Pi reply. Pi is started with `--no-builtin-tools`, `--tools mcp__agent__*`, and `--approve`, model `deepseek/deepseek-flash`, thinking `low`, session directory `var/sessions`. The tool allowlist keeps only this repo's MCP server, so a user-level MCP server is not declared.
+The human has one control: a text box that streams a Pi reply. Pi is started with `--no-builtin-tools`, `--no-skills`, `--no-context-files`, `--tools mcp__agent__*,mcp__browser__*`, and `--approve`, model `deepseek/deepseek-flash`, thinking `low`, session directory `var/sessions`. The tool allowlist keeps this repo's MCP servers, so a user-level MCP server is not declared. `.pi/skills` is not a location. Skills are `list_skills`, then `read_skill`.
 
 Built-in `bash`, `powershell`, `read`, `grep`, `find`, and `ls` stay unavailable. `.pi/settings.json` sets `"defaultTools": []`. `.pi/extensions/guard.ts` blocks those tool names on `tool_call` even if a later flag turns them back on. `edit` and `write` are blocked the same way. File changes go through MCP.
 
@@ -40,13 +50,14 @@ Local apps are Portless names. An agent starts one with `server_start`, opens it
 
 ### MCP
 
-`.pi/mcp.json` registers server `agent`: command `bun`, args `["mcp/server.ts"]`, exposure `direct`, description `Git handoff, files inside this repo, and named local servers. No shell.`
+`.pi/mcp.json` registers server `agent`: command `bun`, args `["mcp/server.ts"]`, exposure `direct`, description `Git handoff, files inside this repo, named local servers, and state checks. No shell.` It also registers server `browser`: command `agent-browser`, args `["mcp", "--tools", "core,react"]`, exposure `direct`.
 
 `mcp/server.ts` speaks MCP over stdio with `@modelcontextprotocol/sdk` (`McpServer`, `StdioServerTransport`). It logs nothing to stdout. Tools:
 
 | Tool | Input | Behavior |
 | --- | --- | --- |
-| `read_skill` | `name` | Read `.pi/skills/<name>/SKILL.md`. `name` is a single path segment. |
+| `list_skills` | none | Server skills under `skills/<name>/SKILL.md` and remote refs in `skills/remote.json`. Each entry is `name`, `source` (`server` or `remote`), and the frontmatter `description`. |
+| `read_skill` | `name`, optional `section`, optional `path` | No `section` and no `path`: description and heading outline, at most 2 KiB, with no section body. `section`: that heading's body. `path`: one file under the skill directory. A remote read fetches `https://raw.githubusercontent.com/<repo>/<ref>/<path>` for a `vercel-labs` repo or `statelyai/skills` declared in `skills/remote.json`. `ref` is `main`. |
 | `read_file` | `path` | Read a text file inside the working directory, at most 256 KiB. |
 | `write_file` | `path`, `content` | Create or replace a file inside the working directory, at most 256 KiB. Parent directories may be created inside the working directory. |
 | `edit_file` | `path`, `old`, `new` | Replace one exact occurrence of `old` with `new`. Error if the count is not 1. |
@@ -57,8 +68,11 @@ Local apps are Portless names. An agent starts one with `server_start`, opens it
 | `git_branch` | `name` | Create and check out a new local branch. `name` matches `^[A-Za-z0-9._/-]+$` and has no `..`. |
 | `git_checkout` | `name` | Check out an existing local branch. Same name rule. |
 | `git_add` | `paths` | `git add --` those paths, after the jail and the secret-name refusal. |
-| `git_commit` | `message` | `git commit -m <message>` with `message` as one argument. Error when there is nothing to commit. |
-| `guest_exec` | `argv` | Boot a fresh unkernel Alpine guest with `createKernel` from `unkernel/node`: `memoryMiB` 256, `fetchDistro("alpine")`, no `net`, no mounts. `vm.exec(argv[0], argv.slice(1))`, then `vm.stop()`. `argv` has 1 to 8 strings, no spaces required, each at most 200 characters. Return exit code, stdout, and stderr. On failure, return the error text. |
+| `state_check` | `spec`, optional `config` | Check a `.tla` file with the Stately checker for at most 30 seconds. `config` defaults to the `.cfg` beside it. A finished result is `holds` or `broken`. A timeout or an undecided rule is an error. The config must name an invariant, must keep every invariant and property already in the committed config, and must not shrink an integer constant. |
+| `state_save` | `name`, `graph` | Save a finished check graph from `var/state-runs/` to the local Stately studio. `name` matches `agent-` plus lowercase words. The result is the name and `saved: true`. |
+| `state_read` | `name` | Read a model saved under that name. Links are removed. |
+| `git_commit` | `message` | `git commit -m <message>` with `message` as one argument. Error when there is nothing to commit. A staged `.tla` or `.cfg` needs a finished `state_check` of those bytes, and the config may not drop a rule or shrink an integer constant. |
+| `guest_exec` | `argv` | When the task names a guest. App pages use `server_start`. Boot a fresh unkernel Alpine guest with `createKernel` from `unkernel/node`: `memoryMiB` 256, `fetchDistro("alpine")`, no `net`, no mounts. `vm.exec(argv[0], argv.slice(1))`, then `vm.stop()`. `argv` has 1 to 8 strings, no spaces required, each at most 200 characters. Return exit code, stdout, and stderr. On failure, return the error text. |
 | `servers_list` | none | Running Portless routes as `{ name, url }`. `url` is `https://<name>.localhost` with no port. |
 | `server_url` | `name` | The https URL of a running server. Error when it is not running. |
 | `server_start` | `name`, `script` | `portless run --name <name> --script <script>`. `script` is a `package.json` script name. Error for a reserved name, a missing script, or a script that binds a port. If that name is already running, return its URL and do not start a second process. |
@@ -66,11 +80,11 @@ Local apps are Portless names. An agent starts one with `server_start`, opens it
 
 Git and the guest are started with `Bun.spawn` of a fixed argv, or the unkernel API. There is no shell string.
 
-`.pi/APPEND_SYSTEM.md` states the rules in a few sentences: use only the `agent` MCP tools, keep paths inside the working directory, start and open local servers only with the server tools, never bind a port or return a localhost address, and hand off with `git_commit` after `git_log` and `git_show` of the branch.
+`.pi/APPEND_SYSTEM.md` states the rules in a few sentences: use the `agent` and `browser` MCP tools, keep paths inside the working directory, take skills from `list_skills` then `read_skill`, treat `.pi/skills` as not a location, start and open local servers only with the server tools, open the https URL with the browser tools, never bind a port or return a localhost address, use `guest_exec` only when the task names a guest, read the `state` skill and run `state_check` before a state change, leave the application's framework in place, treat `stately` as a bug-kind reference, and hand off with `git_commit` after `git_log` and `git_show` of the branch. Remote skills follow `main`. Installed packages stay until a person updates them. A session note names any package behind latest stable.
 
-`.pi/skills/servers/SKILL.md` frontmatter `name: servers` and a description that says to use it when starting, opening, or listing local apps. The body says to read it with `read_skill`, use `servers_list`, `server_url`, and `server_start`, listen on `PORT` and `HOST`, and not write a port or a localhost address.
+`skills/servers/SKILL.md` frontmatter `name: servers` and a description that says to use it when starting, opening, or listing local apps. The body says to use `servers_list`, `server_url`, and `server_start`, listen on `PORT` and `HOST`, not write a port or a localhost address, and open the https URL with the browser tools.
 
-`.pi/skills/handoff/SKILL.md` frontmatter `name: handoff` and a description that says to use it when continuing work on a branch. The body says: read this skill with `read_skill`, read the branch with `git_log` and `git_show`, add a failing test first, commit that red test with a message that names the next agent, and leave the implementation for that agent.
+`skills/handoff/SKILL.md` frontmatter `name: handoff` and a description that says to use it when continuing work on a branch. The body says: read this skill with `read_skill`, read the branch with `git_log` and `git_show`, add a failing test first, commit that red test with a message that names the next agent, and leave the implementation for that agent.
 
 ### GUI
 
@@ -79,17 +93,18 @@ Git and the guest are started with `Bun.spawn` of a fixed argv, or the unkernel 
 `gui/server.ts` listens on `HOST` and `PORT` from the environment and exits when `PORT` is missing. It does not choose a port and it does not print a loopback address. The human starts it with `portless run --name agent -- bun run gui` and opens the URL from `portless get agent`. `GET /` serves the page. `POST /api/chat` accepts `{ "message": string }` and responds with `text/event-stream`. It spawns Pi from the repository root:
 
 ```text
-pi --mode json -p --approve --no-builtin-tools --tools mcp__agent__* --model deepseek/deepseek-flash --thinking low --session-dir var/sessions --continue -- <message>
+pi --mode json -p --approve --no-builtin-tools --no-skills --no-context-files --tools mcp__agent__*,mcp__browser__* --model deepseek/deepseek-flash --thinking low --session-dir var/sessions --continue -- <message>
 ```
 
-The first request of a process omits `--continue` when `var/sessions` has no session yet. Stdout is JSONL. Forward `assistantMessageEvent` records whose type is `text_delta` as SSE `data:` lines of the delta. On `agent_settled`, send `data: [done]` and end. Pi stderr is not shown in the page.
+When a package is behind latest stable, the spawn also passes `--append-system-prompt .pi/APPEND_SYSTEM.md` and a second `--append-system-prompt` with the session note. An empty note does not pass that flag. The wait for the note is at most 5 seconds. The first request of a process omits `--continue` when `var/sessions` has no session yet. Stdout is JSONL. Forward `assistantMessageEvent` records whose type is `text_delta` as SSE `data:` lines of the delta. On `agent_settled`, send `data: [done]` and end. Pi stderr is not shown in the page.
 
 ### Checks
 
 `mcp/server.test.ts` imports the jail from `mcp/jail.ts` and also speaks to the server over stdio.
 
 - A path of `../` or an absolute path outside the working directory is rejected by `read_file` and `write_file`.
-- `read_skill` with `handoff` returns the skill body.
+- `read_skill` with `handoff` and no section returns the outline and does not return a section body.
+- `tools/list` names `list_skills`.
 - `git_log` includes a commit subject.
 - `tools/list` names every tool above and does not name `bash` or `read`.
 - `git_add` of `.env` is an error.
@@ -98,7 +113,7 @@ The first request of a process omits `--continue` when `var/sessions` has no ses
 - `server_start` rejects the reserved name `mlx` and a script that is not in `package.json`.
 - `server_stop` of `mlx` is an error.
 
-`bun test` is the check. Fix failures before the handoff commit.
+`bun test && konsistent` is the check. Package drift checks in the suite use a fake registry. Fix failures before the handoff commit.
 
 ### Handoff
 

@@ -4,7 +4,13 @@
       "command": "bun",
       "args": ["mcp/server.ts"],
       "exposure": "direct",
-      "description": "Git handoff, files inside this repo, and named local servers. No shell."
+      "description": "Git handoff, files inside this repo, named local servers, and state checks. No shell."
+    },
+    "browser": {
+      "command": "agent-browser",
+      "args": ["mcp", "--tools", "core,react"],
+      "exposure": "direct",
+      "description": "Open a Portless https URL. Snapshots, clicks, and the React tree."
     }
   }
 }

@@ -1,10 +1,15 @@
 import { test, expect, describe, beforeAll, afterAll } from "bun:test";
+import { mkdir, rm } from "node:fs/promises";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { hasCode } from "@vercel/error";
+import { chatSpawnArgs } from "../gui/spawn.js";
+import { publicText } from "./errors.js";
 import { resolveInside, isSecretName } from "./jail.js";
-import { checkServerName, scriptBindsPort, startArgs, toPublicRoutes } from "./portless.js";
+import { checkServerName, refuseBoundScript, scriptBindsPort, startArgs, toPublicRoutes } from "./portless.js";
 
 const ALL_TOOLS = [
+  "list_skills",
   "read_skill",
   "read_file",
   "write_file",
@@ -22,6 +27,9 @@ const ALL_TOOLS = [
   "server_url",
   "server_start",
   "server_stop",
+  "state_check",
+  "state_save",
+  "state_read",
 ];
 
 type CallResult = {
@@ -72,6 +80,24 @@ describe("agent MCP server", () => {
       arguments: { path: "../secret" },
     })) as CallResult;
     expect(readResult.isError).toBe(true);
+    expect(textOf(readResult)).toContain("path_escapes");
+    expect(textOf(readResult)).not.toContain("127.0.0.1");
+
+    const state = (await client.callTool({
+      name: "state_check",
+      arguments: { spec: "../Door.tla" },
+    })) as CallResult;
+    expect(state.isError).toBe(true);
+    expect(textOf(state)).toContain("path_escapes");
+    expect(textOf(state)).not.toContain("127.0.0.1");
+
+    const named = (await client.callTool({
+      name: "state_save",
+      arguments: { name: "player", graph: "var/nope.json" },
+    })) as CallResult;
+    expect(named.isError).toBe(true);
+    expect(textOf(named)).toContain("state_name");
+    expect(textOf(named)).not.toMatch(/localhost:\d/);
 
     const writeResult = (await client.callTool({
       name: "write_file",
@@ -80,13 +106,39 @@ describe("agent MCP server", () => {
     expect(writeResult.isError).toBe(true);
   });
 
-  test("read_skill with handoff returns the skill body", async () => {
-    const result = (await client.callTool({
+  test("read_skill returns the light form, then one section", async () => {
+    const light = (await client.callTool({
       name: "read_skill",
       arguments: { name: "handoff" },
     })) as CallResult;
-    expect(result.isError).toBeFalsy();
-    expect(textOf(result)).toContain("name: handoff");
+    expect(light.isError).toBeFalsy();
+    const lightText = textOf(light);
+    expect(lightText).toContain("handoff");
+    expect(lightText).toContain("## Commit the red test");
+    expect(lightText).not.toContain("Leave the implementation for that agent.");
+
+    const section = (await client.callTool({
+      name: "read_skill",
+      arguments: { name: "handoff", section: "Commit the red test" },
+    })) as CallResult;
+    expect(section.isError).toBeFalsy();
+    expect(textOf(section)).toContain("Leave the implementation for that agent.");
+    expect(textOf(section)).not.toContain("## Read the branch");
+
+    const missing = (await client.callTool({
+      name: "read_skill",
+      arguments: { name: "missing-skill" },
+    })) as CallResult;
+    expect(missing.isError).toBe(true);
+    expect(textOf(missing)).toContain("skill_unknown");
+
+    const state = (await client.callTool({
+      name: "read_skill",
+      arguments: { name: "state" },
+    })) as CallResult;
+    expect(state.isError).toBeFalsy();
+    expect(textOf(state)).toContain("## Check");
+    expect(textOf(state)).not.toContain("Replay a broken trace");
   });
 
   test("git_log includes a commit subject", async () => {
@@ -120,6 +172,7 @@ describe("agent MCP server", () => {
       arguments: { rev: `--output=${diffTarget}` },
     })) as CallResult;
     expect(show.isError).toBe(true);
+    expect(textOf(show)).toContain("revision_invalid");
     expect(diff.isError).toBe(true);
     expect(await Bun.file(showTarget).exists()).toBe(false);
     expect(await Bun.file(diffTarget).exists()).toBe(false);
@@ -140,6 +193,15 @@ describe("agent MCP server", () => {
     expect(scriptBindsPort("bun --port 3000")).toBe(true);
     expect(scriptBindsPort("http://localhost:4173")).toBe(true);
     expect(scriptBindsPort("bun gui/server.ts")).toBe(false);
+    let bound: unknown;
+    try {
+      refuseBoundScript("bun --port 3000");
+    } catch (error) {
+      bound = error;
+    }
+    expect(hasCode(bound, "script_binds_port")).toBe(true);
+    expect(publicText(bound)).not.toContain("3000");
+    expect(publicText(bound)).not.toMatch(/localhost:\d/);
     const listed = toPublicRoutes(
       JSON.stringify({
         routes: [
@@ -172,6 +234,8 @@ describe("agent MCP server", () => {
       arguments: { name: "mlx", script: "gui" },
     })) as CallResult;
     expect(start.isError).toBe(true);
+    expect(textOf(start)).toContain("server_name_reserved");
+    expect(textOf(start)).not.toMatch(/localhost:\d/);
 
     const missing = (await client.callTool({
       name: "server_start",
@@ -185,6 +249,55 @@ describe("agent MCP server", () => {
     })) as CallResult;
     expect(stop.isError).toBe(true);
     expect(textOf(stop)).not.toMatch(/:\d{2,5}/);
+  });
+
+  test("the tiny script does not bind a port", async () => {
+    const tiny = JSON.parse(await Bun.file("templates/tiny/package.json").text()) as {
+      scripts: { dev: string };
+    };
+    const root = JSON.parse(await Bun.file("package.json").text()) as {
+      scripts: { tiny: string; check: string };
+    };
+    expect(tiny.scripts.dev).toBe("bun server.ts");
+    expect(root.scripts.tiny).toBe("bun templates/tiny/server.ts");
+    expect(root.scripts.check).toBe("bun test && konsistent");
+    expect(`${tiny.scripts.dev}\n${root.scripts.tiny}`).not.toMatch(/localhost:\d|--port/);
+  });
+
+  test("browser MCP and the chat spawn stay off Pi skill directories", async () => {
+    const args = chatSpawnArgs("hello", false);
+    expect(args).toContain("--no-skills");
+    expect(args).toContain("--no-context-files");
+    expect(args).not.toContain("--skill");
+    expect(args).not.toContain("--append-system-prompt");
+    expect(args).toContain("mcp__agent__*,mcp__browser__*");
+    expect(args.join(" ")).not.toContain("mcp__stately__");
+    const note = "portless is 0.1.0. Latest stable is 0.2.0. The update is manual.";
+    const warned = chatSpawnArgs("hello", true, note);
+    const first = warned.indexOf("--append-system-prompt");
+    expect(warned[first + 1]).toBe(".pi/APPEND_SYSTEM.md");
+    expect(warned[first + 2]).toBe("--append-system-prompt");
+    expect(warned[first + 3]).toBe(note);
+    expect(warned.indexOf("--")).toBeGreaterThan(first);
+    expect(chatSpawnArgs("hello", false, ".pi/APPEND_SYSTEM.md")).not.toContain("--append-system-prompt");
+    const mcp = JSON.parse(await Bun.file(".pi/mcp.json").text()) as {
+      mcpServers: { browser: { args: string[] } };
+    };
+    expect(mcp.mcpServers.browser.args).toEqual(["mcp", "--tools", "core,react"]);
+    expect(mcp.mcpServers.browser.args.join(",")).not.toContain("all");
+  });
+
+  test("konsistent passes, and fails when .pi/skills is present", async () => {
+    const bin = `${process.cwd()}/node_modules/.bin/konsistent`;
+    const run = () =>
+      Bun.spawn([bin], { cwd: process.cwd(), stdout: "pipe", stderr: "pipe" }).exited;
+    expect(await run()).toBe(0);
+    await mkdir(".pi/skills", { recursive: true });
+    try {
+      expect(await run()).not.toBe(0);
+    } finally {
+      await rm(".pi/skills", { recursive: true, force: true });
+    }
   });
 
   test("git_add of .env is an error", async () => {

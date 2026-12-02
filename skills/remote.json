@@ -1,0 +1,32 @@
+{
+  "react-best-practices": {
+    "repo": "vercel-labs/agent-skills",
+    "path": "skills/react-best-practices",
+    "ref": "main"
+  },
+  "web-design-guidelines": {
+    "repo": "vercel-labs/agent-skills",
+    "path": "skills/web-design-guidelines",
+    "ref": "main"
+  },
+  "ui-sdk": {
+    "repo": "vercel-labs/ui",
+    "path": "packages/core/skills/ui-sdk",
+    "ref": "main"
+  },
+  "konsistent-config": {
+    "repo": "vercel-labs/konsistent",
+    "path": "skills/konsistent-config",
+    "ref": "main"
+  },
+  "vercel-error": {
+    "repo": "vercel-labs/error",
+    "path": "skills/vercel-error",
+    "ref": "main"
+  },
+  "stately": {
+    "repo": "statelyai/skills",
+    "path": "skills/stately",
+    "ref": "main"
+  }
+}

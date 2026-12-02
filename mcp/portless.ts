@@ -1,4 +1,5 @@
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { agentError, redact } from "./errors.js";
 import { resolveInside } from "./jail.js";
 
 const RESERVED = new Set(["mlx", "llama", "flagseeker", "portless", "localhost"]);
@@ -19,7 +20,8 @@ export function checkServerName(name: string): void {
   }
   for (const label of labels) {
     if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label) || RESERVED.has(label)) {
-      throw new Error(RESERVED.has(label) ? "That name is already owned" : "Invalid server name");
+      if (RESERVED.has(label)) throw agentError("server_name_reserved");
+      throw new Error("Invalid server name");
     }
   }
 }
@@ -29,6 +31,11 @@ export function checkScriptName(script: string): void {
   if (!/^[A-Za-z][A-Za-z0-9:_-]{0,40}$/.test(script)) {
     throw new Error("Invalid script");
   }
+}
+
+/** Throw when a package script chooses a port or a public tunnel. */
+export function refuseBoundScript(command: string): void {
+  if (scriptBindsPort(command)) throw agentError("script_binds_port");
 }
 
 /** True when a package script chooses a port or a public tunnel. */
@@ -58,13 +65,6 @@ export function toPublicRoutes(raw: string): PublicRoute[] {
     routes.push({ name, url });
   }
   return routes;
-}
-
-function redact(text: string): string {
-  return text
-    .replace(/https?:\/\/(?:127\.0\.0\.1|localhost|0\.0\.0\.0)(?::\d+)?/gi, "[local]")
-    .replace(/\b(?:localhost|127\.0\.0\.1|0\.0\.0\.0):\d+\b/gi, "[local]")
-    .replace(/\bport\s+\d+\b/gi, "port [assigned]");
 }
 
 async function runCaptured(args: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
@@ -135,9 +135,7 @@ export async function startServer(name: string, script: string): Promise<PublicR
   if (typeof command !== "string") {
     throw new Error("That script is not in package.json");
   }
-  if (scriptBindsPort(command)) {
-    throw new Error("That script binds a port");
-  }
+  refuseBoundScript(command);
   const existing = (await listRoutes()).filter((route) => matches(route.name, name));
   if (existing.length > 0) {
     return { name: existing[0].name, url: existing[0].url };
@@ -182,7 +180,7 @@ export async function startServer(name: string, script: string): Promise<PublicR
       // The child has already exited.
     }
   }
-  throw new Error("server did not become ready");
+  throw agentError("server_not_ready");
 }
 
 export async function stopServer(name: string): Promise<string> {

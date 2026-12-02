@@ -1,0 +1,20 @@
+{
+  "root": "heading",
+  "elements": {
+    "heading": {
+      "type": "Heading",
+      "props": { "text": "Tiny" },
+      "children": ["button", "status"]
+    },
+    "button": {
+      "type": "Button",
+      "props": { "label": "Refresh" },
+      "children": []
+    },
+    "status": {
+      "type": "Status",
+      "props": { "text": "Ready" },
+      "children": []
+    }
+  }
+}

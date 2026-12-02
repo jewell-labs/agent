@@ -1,6 +1,8 @@
 import { join } from "node:path";
 import { existsSync, readdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { checkerStamp, commandVersion, sessionWarning } from "../mcp/drift.js";
+import { chatSpawnArgs } from "./spawn.js";
 
 const SESSION_DIR = "var/sessions";
 
@@ -34,26 +36,20 @@ function hasSessions(): boolean {
   return false;
 }
 
-function chatResponse(message: string): Response {
-  const args = [
-    "--mode",
-    "json",
-    "-p",
-    "--approve",
-    "--no-builtin-tools",
-    "--tools",
-    "mcp__agent__*",
-    "--model",
-    "deepseek/deepseek-flash",
-    "--thinking",
-    "low",
-    "--session-dir",
-    SESSION_DIR,
-  ];
-  if (hasSessions()) {
-    args.push("--continue");
-  }
-  args.push("--", message);
+async function chatResponse(message: string): Promise<Response> {
+  const warning = await Promise.race([
+    sessionWarning({
+      root: process.cwd(),
+      now: () => Date.now(),
+      fetch: globalThis.fetch,
+      commandVersion,
+      stamp: checkerStamp,
+    }).catch(() => ""),
+    new Promise<string>((resolve) => {
+      setTimeout(() => resolve(""), 5000);
+    }),
+  ]);
+  const args = chatSpawnArgs(message, hasSessions(), warning);
 
   const proc = Bun.spawn(["pi", ...args], {
     cwd: process.cwd(),
@@ -137,7 +133,7 @@ const server = Bun.serve({
       if (message.trim() === "") {
         return new Response("message is required", { status: 400 });
       }
-      return chatResponse(message);
+      return await chatResponse(message);
     }
     return new Response("not found", { status: 404 });
   },

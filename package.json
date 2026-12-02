@@ -4,13 +4,16 @@
   "scripts": {
     "mcp": "bun mcp/server.ts",
     "gui": "bun gui/server.ts",
-    "check": "bun test"
+    "check": "bun test && konsistent",
+    "tiny": "bun templates/tiny/server.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.25.1",
+    "@vercel/error": "0.6.0",
     "unkernel": "^0.3.0-261130-3ef745b"
   },
   "devDependencies": {
-    "@types/bun": "^1.2.19"
+    "@types/bun": "^1.2.19",
+    "konsistent": "^1.0.0-beta.13"
   }
 }

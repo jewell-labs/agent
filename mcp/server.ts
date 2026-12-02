@@ -2,10 +2,13 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { resolveInside, isSecretName } from "./jail.js";
+import { agentError, publicText, redact } from "./errors.js";
 import { readFile, writeFile, mkdir, stat } from "node:fs/promises";
 import { dirname } from "node:path";
 import { createKernel, fetchDistro } from "unkernel/node";
 import { listServers, serverUrl, startServer, stopServer } from "./portless.js";
+import { listSkills, readSkill } from "./skills.js";
+import { assertStateCommit, serverStateDeps, stateCheck, stateRead, stateSave } from "./state.js";
 
 const MAX_BYTES = 256 * 1024;
 
@@ -19,6 +22,13 @@ function ok(content: string): ToolResult {
 
 function fail(message: string): ToolResult {
   return { content: [{ type: "text", text: message }], isError: true };
+}
+
+function failCaught(error: unknown): ToolResult {
+  const published = publicText(error);
+  if (published) return fail(published);
+  const message = error instanceof Error ? error.message : String(error);
+  return fail(redact(message));
 }
 
 async function readTextFile(absPath: string): Promise<string> {
@@ -59,26 +69,44 @@ function checkBranchName(name: string): void {
 
 function checkRevision(rev: string): void {
   if (rev.length === 0 || rev.startsWith("-") || /[\0\n\r]/.test(rev)) {
-    throw new Error("Invalid revision");
+    throw agentError("revision_invalid");
   }
 }
+
+const skillDeps = { root: process.cwd(), fetch };
+const stateDeps = serverStateDeps(process.cwd());
+
+server.registerTool(
+  "list_skills",
+  {
+    description:
+      "List server skills and remote skill refs. Each entry is a name, a source, and a description.",
+  },
+  async () => {
+    try {
+      return ok(JSON.stringify(await listSkills(skillDeps)));
+    } catch (e) {
+      return failCaught(e);
+    }
+  },
+);
 
 server.registerTool(
   "read_skill",
   {
-    description: "Read the body of a skill from .pi/skills/<name>/SKILL.md.",
-    inputSchema: { name: z.string() },
+    description:
+      "Read a skill. Omit section and path for the description and heading outline. Pass section for one heading body, or path for one file under the skill.",
+    inputSchema: {
+      name: z.string(),
+      section: z.string().optional(),
+      path: z.string().optional(),
+    },
   },
   async (args) => {
     try {
-      const name = args.name;
-      if (!/^[A-Za-z0-9._-]+$/.test(name) || name.includes("..")) {
-        return fail(`Invalid skill name: ${name}`);
-      }
-      const abs = resolveInside(`.pi/skills/${name}/SKILL.md`);
-      return ok(await readTextFile(abs));
+      return ok(await readSkill(skillDeps, args.name, { section: args.section, path: args.path }));
     } catch (e) {
-      return fail(e instanceof Error ? e.message : String(e));
+      return failCaught(e);
     }
   },
 );
@@ -94,7 +122,7 @@ server.registerTool(
       const abs = resolveInside(args.path);
       return ok(await readTextFile(abs));
     } catch (e) {
-      return fail(e instanceof Error ? e.message : String(e));
+      return failCaught(e);
     }
   },
 );
@@ -115,7 +143,7 @@ server.registerTool(
       await writeFile(abs, args.content, "utf8");
       return ok(`Wrote ${args.path}`);
     } catch (e) {
-      return fail(e instanceof Error ? e.message : String(e));
+      return failCaught(e);
     }
   },
 );
@@ -145,7 +173,7 @@ server.registerTool(
       await writeFile(abs, original.replace(args.old, args.new), "utf8");
       return ok(`Edited ${args.path}`);
     } catch (e) {
-      return fail(e instanceof Error ? e.message : String(e));
+      return failCaught(e);
     }
   },
 );
@@ -164,7 +192,7 @@ server.registerTool(
       const branchName = branch.stdout.trim() || "(detached)";
       return ok(`branch: ${branchName}\n${status.stdout}`);
     } catch (e) {
-      return fail(e instanceof Error ? e.message : String(e));
+      return failCaught(e);
     }
   },
 );
@@ -184,7 +212,7 @@ server.registerTool(
       }
       return ok(result.stdout);
     } catch (e) {
-      return fail(e instanceof Error ? e.message : String(e));
+      return failCaught(e);
     }
   },
 );
@@ -204,7 +232,7 @@ server.registerTool(
       }
       return ok(result.stdout);
     } catch (e) {
-      return fail(e instanceof Error ? e.message : String(e));
+      return failCaught(e);
     }
   },
 );
@@ -224,7 +252,7 @@ server.registerTool(
       }
       return ok(result.stdout);
     } catch (e) {
-      return fail(e instanceof Error ? e.message : String(e));
+      return failCaught(e);
     }
   },
 );
@@ -244,7 +272,7 @@ server.registerTool(
       }
       return ok(result.stdout || `Checked out new branch ${args.name}`);
     } catch (e) {
-      return fail(e instanceof Error ? e.message : String(e));
+      return failCaught(e);
     }
   },
 );
@@ -264,7 +292,7 @@ server.registerTool(
       }
       return ok(result.stdout || `Checked out ${args.name}`);
     } catch (e) {
-      return fail(e instanceof Error ? e.message : String(e));
+      return failCaught(e);
     }
   },
 );
@@ -293,7 +321,54 @@ server.registerTool(
       }
       return ok(result.stdout || `Staged ${paths.join(", ")}`);
     } catch (e) {
-      return fail(e instanceof Error ? e.message : String(e));
+      return failCaught(e);
+    }
+  },
+);
+
+server.registerTool(
+  "state_check",
+  {
+    description:
+      "Check a TLA+ specification with the Stately checker. The run stops at 30 seconds. A timeout or an undecided rule is not a pass. The config must keep every invariant and property and must not shrink an integer constant.",
+    inputSchema: { spec: z.string(), config: z.string().optional() },
+  },
+  async (args) => {
+    try {
+      return ok(await stateCheck(stateDeps, args));
+    } catch (e) {
+      return failCaught(e);
+    }
+  },
+);
+
+server.registerTool(
+  "state_save",
+  {
+    description:
+      "Save a finished check graph to the local Stately studio. name starts with agent-. Returns the name and saved true.",
+    inputSchema: { name: z.string(), graph: z.string() },
+  },
+  async (args) => {
+    try {
+      return ok(await stateSave(stateDeps, args));
+    } catch (e) {
+      return failCaught(e);
+    }
+  },
+);
+
+server.registerTool(
+  "state_read",
+  {
+    description: "Read a model saved under that name. Links are removed.",
+    inputSchema: { name: z.string() },
+  },
+  async (args) => {
+    try {
+      return ok(await stateRead(stateDeps, args));
+    } catch (e) {
+      return failCaught(e);
     }
   },
 );
@@ -301,18 +376,20 @@ server.registerTool(
 server.registerTool(
   "git_commit",
   {
-    description: "Commit staged changes with `git commit -m <message>`.",
+    description:
+      "Commit staged changes with `git commit -m <message>`. A staged .tla or .cfg needs a finished state_check of those bytes.",
     inputSchema: { message: z.string() },
   },
   async (args) => {
     try {
+      await assertStateCommit(stateDeps);
       const result = await runGit(["commit", "-m", args.message]);
       if (result.code !== 0) {
         return fail(result.stderr || result.stdout);
       }
       return ok(result.stdout || "Committed");
     } catch (e) {
-      return fail(e instanceof Error ? e.message : String(e));
+      return failCaught(e);
     }
   },
 );
@@ -320,7 +397,8 @@ server.registerTool(
 server.registerTool(
   "guest_exec",
   {
-    description: "Run an argv inside a fresh Alpine unkernel guest and return its exit code, stdout, and stderr.",
+    description:
+      "Run an argv inside a fresh Alpine unkernel guest when the task names a guest. App pages use server_start. Returns the exit code, stdout, and stderr.",
     inputSchema: { argv: z.array(z.string()) },
   },
   async (args) => {
@@ -369,7 +447,7 @@ server.registerTool(
     try {
       return ok(JSON.stringify(await listServers()));
     } catch (e) {
-      return fail(e instanceof Error ? e.message : String(e));
+      return failCaught(e);
     }
   },
 );
@@ -384,7 +462,7 @@ server.registerTool(
     try {
       return ok(JSON.stringify(await serverUrl(args.name)));
     } catch (e) {
-      return fail(e instanceof Error ? e.message : String(e));
+      return failCaught(e);
     }
   },
 );
@@ -400,7 +478,7 @@ server.registerTool(
     try {
       return ok(JSON.stringify(await startServer(args.name, args.script)));
     } catch (e) {
-      return fail(e instanceof Error ? e.message : String(e));
+      return failCaught(e);
     }
   },
 );
@@ -415,7 +493,7 @@ server.registerTool(
     try {
       return ok(await stopServer(args.name));
     } catch (e) {
-      return fail(e instanceof Error ? e.message : String(e));
+      return failCaught(e);
     }
   },
 );

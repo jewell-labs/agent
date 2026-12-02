@@ -1,0 +1,29 @@
+{
+  "$schema": "node_modules/konsistent/konsistent.schema.json",
+  "version": "v1",
+  "conventions": [
+    {
+      "name": "code-home",
+      "paths": ["mcp", "gui", "skills", ".pi"],
+      "must": { "haveType": "directory" }
+    },
+    {
+      "name": "server-skill",
+      "paths": ["skills/{name}", "!skills/remote.json"],
+      "must": {
+        "haveType": "directory",
+        "haveFiles": ["SKILL.md"]
+      }
+    },
+    {
+      "name": "pi-skills-banned",
+      "paths": ".pi/skills",
+      "must": { "haveType": "file" }
+    },
+    {
+      "name": "agents-skills-banned",
+      "paths": ".agents/skills",
+      "must": { "haveType": "file" }
+    }
+  ]
+}
