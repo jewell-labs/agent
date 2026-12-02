@@ -103,6 +103,30 @@ describe("agent MCP server", () => {
     expect(names).not.toContain("read");
   });
 
+  test("git_show and git_diff reject option-like revisions", async () => {
+    const showTarget = "/tmp/agent-git-show-probe.txt";
+    const diffTarget = "/tmp/agent-git-diff-probe.txt";
+    const show = (await client.callTool({
+      name: "git_show",
+      arguments: { rev: `--output=${showTarget}` },
+    })) as CallResult;
+    const diff = (await client.callTool({
+      name: "git_diff",
+      arguments: { rev: `--output=${diffTarget}` },
+    })) as CallResult;
+    expect(show.isError).toBe(true);
+    expect(diff.isError).toBe(true);
+    expect(await Bun.file(showTarget).exists()).toBe(false);
+    expect(await Bun.file(diffTarget).exists()).toBe(false);
+
+    const head = (await client.callTool({
+      name: "git_show",
+      arguments: { rev: "HEAD" },
+    })) as CallResult;
+    expect(head.isError).toBeFalsy();
+    expect(textOf(head)).toContain("commit ");
+  });
+
   test("git_add of .env is an error", async () => {
     const result = (await client.callTool({
       name: "git_add",

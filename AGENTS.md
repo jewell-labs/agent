@@ -26,7 +26,7 @@ gui/index.html
 
 ### Rules the runtime enforces
 
-The human has one control: a text box that streams a Pi reply. Pi is started with `--no-builtin-tools` and `--approve`, model `deepseek/deepseek-flash`, thinking `low`, session directory `var/sessions`.
+The human has one control: a text box that streams a Pi reply. Pi is started with `--no-builtin-tools`, `--tools mcp__agent__*`, and `--approve`, model `deepseek/deepseek-flash`, thinking `low`, session directory `var/sessions`. The tool allowlist keeps only this repo's MCP server, so a user-level MCP server is not declared.
 
 Built-in `bash`, `powershell`, `read`, `grep`, `find`, and `ls` stay unavailable. `.pi/settings.json` sets `"defaultTools": []`. `.pi/extensions/guard.ts` blocks those tool names on `tool_call` even if a later flag turns them back on. `edit` and `write` are blocked the same way. File changes go through MCP.
 
@@ -48,8 +48,8 @@ Work moves between agents as commits on one local branch. The commit message is 
 | `edit_file` | `path`, `old`, `new` | Replace one exact occurrence of `old` with `new`. Error if the count is not 1. |
 | `git_status` | none | `git status --short` and the current branch. |
 | `git_log` | `max` optional, default 20, cap 50 | `git log --oneline --decorate -n <max>`. |
-| `git_show` | `rev` | `git show --stat --format=fuller <rev>`. `rev` is a revision, not a shell string. |
-| `git_diff` | `rev` optional | `git diff` or `git diff <rev>`. |
+| `git_show` | `rev` | `git show --stat --format=fuller <rev> --`. `rev` is one revision argument. A value that is empty or starts with `-` is an error. |
+| `git_diff` | `rev` optional | `git diff`, or `git diff <rev> --`. The same revision rule applies when `rev` is set. |
 | `git_branch` | `name` | Create and check out a new local branch. `name` matches `^[A-Za-z0-9._/-]+$` and has no `..`. |
 | `git_checkout` | `name` | Check out an existing local branch. Same name rule. |
 | `git_add` | `paths` | `git add --` those paths, after the jail and the secret-name refusal. |
@@ -69,7 +69,7 @@ Git and the guest are started with `Bun.spawn` of a fixed argv, or the unkernel 
 `gui/server.ts` listens on `127.0.0.1:4173`. `GET /` serves the page. `POST /api/chat` accepts `{ "message": string }` and responds with `text/event-stream`. It spawns Pi from the repository root:
 
 ```text
-pi --mode json -p --approve --no-builtin-tools --model deepseek/deepseek-flash --thinking low --session-dir var/sessions --continue -- <message>
+pi --mode json -p --approve --no-builtin-tools --tools mcp__agent__* --model deepseek/deepseek-flash --thinking low --session-dir var/sessions --continue -- <message>
 ```
 
 The first request of a process omits `--continue` when `var/sessions` has no session yet. Stdout is JSONL. Forward `assistantMessageEvent` records whose type is `text_delta` as SSE `data:` lines of the delta. On `agent_settled`, send `data: [done]` and end. Pi stderr is not shown in the page.

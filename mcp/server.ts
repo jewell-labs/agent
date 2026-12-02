@@ -56,6 +56,12 @@ function checkBranchName(name: string): void {
   }
 }
 
+function checkRevision(rev: string): void {
+  if (rev.length === 0 || rev.startsWith("-") || /[\0\n\r]/.test(rev)) {
+    throw new Error("Invalid revision");
+  }
+}
+
 server.registerTool(
   "read_skill",
   {
@@ -190,7 +196,8 @@ server.registerTool(
   },
   async (args) => {
     try {
-      const result = await runGit(["show", "--stat", "--format=fuller", args.rev]);
+      checkRevision(args.rev);
+      const result = await runGit(["show", "--stat", "--format=fuller", args.rev, "--"]);
       if (result.code !== 0) {
         return fail(result.stderr || result.stdout);
       }
@@ -209,7 +216,8 @@ server.registerTool(
   },
   async (args) => {
     try {
-      const result = await runGit(args.rev ? ["diff", args.rev] : ["diff"]);
+      if (args.rev !== undefined) checkRevision(args.rev);
+      const result = await runGit(args.rev ? ["diff", args.rev, "--"] : ["diff"]);
       if (result.code !== 0) {
         return fail(result.stderr || result.stdout);
       }

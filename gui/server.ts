@@ -35,6 +35,8 @@ function chatResponse(message: string): Response {
     "-p",
     "--approve",
     "--no-builtin-tools",
+    "--tools",
+    "mcp__agent__*",
     "--model",
     "deepseek/deepseek-flash",
     "--thinking",
