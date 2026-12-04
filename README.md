@@ -25,7 +25,7 @@ git clone https://github.com/jewell-labs/agent.git
 cd agent
 bun install
 portless doctor
-pi --approve --model deepseek/deepseek-flash
+pi --approve --model deepseek/deepseek-flash-fb
 portless run --name agent -- bun run gui
 ```
 

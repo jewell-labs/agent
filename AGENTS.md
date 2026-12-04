@@ -14,6 +14,7 @@ bun.lock
 .pi/settings.json
 .pi/APPEND_SYSTEM.md
 .pi/extensions/guard.ts
+.pi/extensions/fallback.ts
 skills/handoff/SKILL.md
 skills/servers/SKILL.md
 skills/tiny/SKILL.md
@@ -37,7 +38,7 @@ templates/tiny/
 
 ### Rules the runtime enforces
 
-The human has one control: a text box that streams a Pi reply. Pi is started with `--no-builtin-tools`, `--no-skills`, `--no-context-files`, `--tools mcp__agent__*,mcp__browser__*`, and `--approve`, model `deepseek/deepseek-flash`, thinking `low`, session directory `var/sessions`. The tool allowlist keeps this repo's MCP servers, so a user-level MCP server is not declared. `.pi/skills` is not a location. Skills are `list_skills`, then `read_skill`.
+The human has one control: a text box that streams a Pi reply. Pi is started with `--no-builtin-tools`, `--no-skills`, `--no-context-files`, `--tools mcp__agent__*,mcp__browser__*`, and `--approve`, model `deepseek/deepseek-flash-fb`, thinking `high`, session directory `var/sessions`. The tool allowlist keeps this repo's MCP servers, so a user-level MCP server is not declared. `.pi/skills` is not a location. Skills are `list_skills`, then `read_skill`.
 
 Built-in `bash`, `powershell`, `read`, `grep`, `find`, and `ls` stay unavailable. `.pi/settings.json` sets `"defaultTools": []`. `.pi/extensions/guard.ts` blocks those tool names on `tool_call` even if a later flag turns them back on. `edit` and `write` are blocked the same way. File changes go through MCP.
 
@@ -94,7 +95,7 @@ Git and the guest are started with `Bun.spawn` of a fixed argv, or the unkernel 
 `gui/server.ts` listens on `HOST` and `PORT` from the environment and exits when `PORT` is missing. It does not choose a port and it does not print a loopback address. The human starts it with `portless run --name agent -- bun run gui` and opens the URL from `portless get agent`. The public page is `https://jewell-labs.github.io/agent/`. `GET /` serves the page. `POST /api/chat` accepts `{ "message": string }` and responds with `text/event-stream`. It spawns Pi from the repository root:
 
 ```text
-pi --mode json -p --approve --no-builtin-tools --no-skills --no-context-files --tools mcp__agent__*,mcp__browser__* --model deepseek/deepseek-flash --thinking low --session-dir var/sessions --continue -- <message>
+pi --mode json -p --approve --no-builtin-tools --no-skills --no-context-files --tools mcp__agent__*,mcp__browser__* --model deepseek/deepseek-flash-fb --thinking high --session-dir var/sessions --continue -- <message>
 ```
 
 When a package is behind latest stable, the spawn also passes `--append-system-prompt .pi/APPEND_SYSTEM.md` and a second `--append-system-prompt` with the session note. An empty note does not pass that flag. The wait for the note is at most 5 seconds. The first request of a process omits `--continue` when `var/sessions` has no session yet. Stdout is JSONL. Forward `assistantMessageEvent` records whose type is `text_delta` as SSE `data:` lines of the delta. On `agent_settled`, send `data: [done]` and end. Pi stderr is not shown in the page.

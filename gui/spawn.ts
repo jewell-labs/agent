@@ -16,9 +16,9 @@ export function chatSpawnArgs(message: string, continueSession: boolean, warning
     "--tools",
     "mcp__agent__*,mcp__browser__*",
     "--model",
-    "deepseek/deepseek-flash",
+    "deepseek/deepseek-flash-fb",
     "--thinking",
-    "low",
+    "high",
     "--session-dir",
     SESSION_DIR,
   ];
@@ -45,9 +45,9 @@ export function reviewSpawnArgs(message: string): string[] {
     "--tools",
     "mcp__agent__read_file",
     "--model",
-    "deepseek/deepseek-flash",
+    "deepseek/deepseek-flash-fb",
     "--thinking",
-    "low",
+    "high",
     "--",
     message,
   ];
