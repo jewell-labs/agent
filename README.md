@@ -30,12 +30,3 @@ portless run --name agent -- bun run gui
 ```
 
 Open the URL from `portless get agent`.
-
-## Evals
-
-<!-- evals:start -->
-- [Add a status line to the tiny page](https://agent.localhost/evals/add-status-line-tiny-page)
-- [Generative chat UI](https://agent.localhost/evals/generative-chat-ui)
-<!-- evals:end -->
-
-An eval is a graded flow. Open its link on your machine after the page is up. A separate Pi agent reads the expected diagram and the actual flow, then answers pass or fail. A pass stays in the list above.

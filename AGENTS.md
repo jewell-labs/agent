@@ -2,7 +2,7 @@
 
 ## Setup agent from scratch
 
-This repository starts as `README.md` and this file. Build the runtime those setup commands expect. Do not add sections to this file. The README explains the project, the public browser page, use cases, setup, and the generated eval list.
+This repository starts as `README.md` and this file. Build the runtime those setup commands expect. Do not add sections to this file. The README explains the project, the public browser page, use cases, and setup.
 
 ### Result
 
@@ -86,7 +86,7 @@ Git and the guest are started with `Bun.spawn` of a fixed argv, or the unkernel 
 
 `skills/servers/SKILL.md` frontmatter `name: servers` and a description that says to use it when starting, opening, or listing local apps. The body says to use `servers_list`, `server_url`, and `server_start`, listen on `PORT` and `HOST`, not write a port or a localhost address, and open the https URL with the browser tools.
 
-`skills/handoff/SKILL.md` frontmatter `name: handoff` and a description that says to use it when continuing work on a branch. The body says: read this skill with `read_skill`, read the branch with `git_log` and `git_show`, prove the change with an eval under `evals/`, and do not add a test file.
+`skills/handoff/SKILL.md` frontmatter `name: handoff` and a description that says to use it when continuing work on a branch. The body says: read this skill with `read_skill`, and read the branch with `git_log` and `git_show`.
 
 ### GUI
 
@@ -102,8 +102,8 @@ When a package is behind latest stable, the spawn also passes `--append-system-p
 
 ### Checks
 
-There is no test suite. `konsistent` is the check. A behavior proof is an eval under `evals/`. A pass is written into the README evals section. The graded diagram is `expected.md`. `sources.json` beside it attaches every mermaid node to repo files and the symbols in those files. A run writes `var/evals/coverage.json`: the files a passing eval covered, the first-party files it did not, and the coverage counts. Fix a failing eval before the handoff commit.
+There is no test suite. `konsistent` is the check. Model evaluation lives in the separate `jewell-labs/evals` repository, not here.
 
 ### Handoff
 
-When the eval passes, commit the new files. Do not commit `node_modules/` or `var/`. The commit message is the handoff: what landed, the GUI command, and that the eval passed.
+Commit the new files. Do not commit `node_modules/` or `var/`. The commit message is the handoff: what landed and the GUI command.

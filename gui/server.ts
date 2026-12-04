@@ -4,7 +4,6 @@ import { readFile } from "node:fs/promises";
 import { checkerStamp, commandVersion, sessionWarning } from "../mcp/drift.js";
 import { readPreferences, writePreferences } from "../mcp/preferences.js";
 import { normalizePreferenceText } from "./preferences.js";
-import { evalResponse } from "../evals/run.js";
 import { agentSettled, chatSpawnArgs, textDelta } from "./spawn.js";
 
 const SESSION_DIR = "var/sessions";
@@ -190,8 +189,6 @@ const server = Bun.serve({
         return Response.json({ revision, text });
       }
     }
-    const evalPage = await evalResponse(req, url);
-    if (evalPage) return evalPage;
     if (req.method === "POST" && url.pathname === "/api/chat") {
       let body: { message?: unknown };
       try {
